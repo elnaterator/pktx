@@ -1,4 +1,4 @@
-"""index.html gets runtime config (Clerk key, version, git sha) at serve time."""
+"""index.html gets runtime config (Clerk key, version, sha, Sentry) at serve time."""
 
 from pathlib import Path
 
@@ -8,7 +8,9 @@ from starlette.testclient import TestClient
 
 from pktx.server import (
     CLERK_KEY_PLACEHOLDER,
+    ENVIRONMENT_PLACEHOLDER,
     GIT_SHA_PLACEHOLDER,
+    SENTRY_DSN_PLACEHOLDER,
     VERSION_PLACEHOLDER,
     SPAStaticFiles,
 )
@@ -18,12 +20,19 @@ INDEX = (
     f'<meta name="pktx-clerk-publishable-key" content="{CLERK_KEY_PLACEHOLDER}" />'
     f'<meta name="pktx-version" content="{VERSION_PLACEHOLDER}" />'
     f'<meta name="pktx-git-sha" content="{GIT_SHA_PLACEHOLDER}" />'
+    f'<meta name="pktx-sentry-dsn" content="{SENTRY_DSN_PLACEHOLDER}" />'
+    f'<meta name="pktx-environment" content="{ENVIRONMENT_PLACEHOLDER}" />'
     "</head><body>spa</body></html>"
 )
 
 
 def _client(
-    tmp_path: Path, key: str, version: str = "", git_sha: str = ""
+    tmp_path: Path,
+    key: str,
+    version: str = "",
+    git_sha: str = "",
+    sentry_dsn: str = "",
+    environment: str = "",
 ) -> TestClient:
     (tmp_path / "index.html").write_text(INDEX)
     (tmp_path / "app.js").write_text("console.log(1)")
@@ -35,6 +44,8 @@ def _client(
             publishable_key=key,
             version=version,
             git_sha=git_sha,
+            sentry_dsn=sentry_dsn,
+            environment=environment,
         ),
     )
     return TestClient(app)
@@ -80,3 +91,17 @@ def test_version_is_html_escaped(tmp_path: Path) -> None:
     text = _client(tmp_path, "pk", version='"><b>').get("/").text
     assert "<b>" not in text
     assert "&quot;&gt;&lt;b&gt;" in text
+
+
+def test_sentry_dsn_and_environment_filled(tmp_path: Path) -> None:
+    dsn = "https://abc@o1.ingest.us.sentry.io/2"
+    text = _client(tmp_path, "pk", sentry_dsn=dsn, environment="dev").get("/").text
+    assert f'<meta name="pktx-sentry-dsn" content="{dsn}" />' in text
+    assert '<meta name="pktx-environment" content="dev" />' in text
+    assert SENTRY_DSN_PLACEHOLDER not in text
+    assert ENVIRONMENT_PLACEHOLDER not in text
+
+
+def test_unset_sentry_dsn_renders_empty(tmp_path: Path) -> None:
+    text = _client(tmp_path, "pk").get("/").text
+    assert '<meta name="pktx-sentry-dsn" content="" />' in text

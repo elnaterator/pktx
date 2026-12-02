@@ -21,6 +21,7 @@ from fastmcp.server.auth.redirect_validation import DEFAULT_LOCALHOST_PATTERNS
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
 
+from pktx import monitoring
 from pktx.database import upsert_user
 from pktx.db import DBConnection
 
@@ -255,6 +256,7 @@ def build_get_current_user(  # type: ignore[no-untyped-def]
         )
 
         upsert_user(conn, user_id, email, display_name)
+        monitoring.set_user(user_id)
         return UserContext(id=user_id, email=email, display_name=display_name)
 
     return _dep
@@ -427,6 +429,7 @@ class UserContextToolMiddleware(Middleware):
         tok = get_access_token()
         sub = (tok.claims or {}).get("sub") if tok else None
         reset = current_user_id_var.set(sub)
+        monitoring.set_user(sub)
         try:
             if sub and self._conn is not None and sub not in self._upserted:
                 try:

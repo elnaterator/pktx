@@ -11,10 +11,13 @@ import NoteDetailView from './pages/notes/NoteDetailView'
 import ContactListView from './pages/contacts/ContactListView'
 import ContactDetailView from './pages/contacts/ContactDetailView'
 import ConnectView from './pages/connect/ConnectView'
+import { withMonitoredRoutes } from './services/monitoring'
+
+const MonitoredRoutes = withMonitoredRoutes(Routes)
 
 export default function AppRoutes() {
   return (
-    <Routes>
+    <MonitoredRoutes>
       <Route path="/" element={<HomeView />} />
       <Route path="/resumes" element={<ResumeListView />} />
       <Route path="/resumes/:id" element={<ResumeDetailView />} />
@@ -28,6 +31,6 @@ export default function AppRoutes() {
       <Route path="/contacts/:id" element={<ContactDetailView />} />
       <Route path="/connect" element={<ConnectView />} />
       <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    </MonitoredRoutes>
   )
 }

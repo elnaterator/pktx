@@ -104,6 +104,27 @@ def resolve_app_version() -> str:
     return os.environ.get("PKTX_VERSION", "").strip() or "local"
 
 
+def resolve_environment() -> str:
+    """PKTX_ENVIRONMENT: deployment name (``dev``/``prod``, from Terraform).
+
+    Anything else (local, compose, tests) reports ``local``.
+    """
+    return os.environ.get("PKTX_ENVIRONMENT", "").strip() or "local"
+
+
+def resolve_sentry_dsn() -> str:
+    """SENTRY_DSN: backend Sentry project DSN (public, not a secret). Empty = off."""
+    return os.environ.get("SENTRY_DSN", "").strip()
+
+
+def resolve_sentry_frontend_dsn() -> str:
+    """SENTRY_FRONTEND_DSN: frontend Sentry DSN, served in ``index.html``.
+
+    Empty = off.
+    """
+    return os.environ.get("SENTRY_FRONTEND_DSN", "").strip()
+
+
 def resolve_git_sha() -> str:
     """PKTX_GIT_SHA: commit the image was built from (Docker build arg).
 
