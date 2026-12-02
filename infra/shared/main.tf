@@ -22,6 +22,7 @@ locals {
   log_group  = "arn:aws:logs:${local.region}:${local.account}:log-group"
   alarm      = "arn:aws:cloudwatch:${local.region}:${local.account}:alarm"
   event_rule = "arn:aws:events:${local.region}:${local.account}:rule"
+  sns_topic  = "arn:aws:sns:${local.region}:${local.account}"
   kms_key    = "arn:aws:kms:${local.region}:${local.account}:key/*"
   iam_role   = "arn:aws:iam::${local.account}:role"
   iam_policy = "arn:aws:iam::${local.account}:policy"
@@ -113,6 +114,10 @@ data "aws_iam_policy_document" "plan" {
       "lambda:List*",
       "logs:ListTagsForResource",
       "logs:ListTagsLogGroup",
+      "sns:GetSubscriptionAttributes",
+      "sns:GetTopicAttributes",
+      "sns:ListSubscriptionsByTopic",
+      "sns:ListTagsForResource",
     ]
     resources = [
       "${local.alarm}:pktx-*",
@@ -120,6 +125,7 @@ data "aws_iam_policy_document" "plan" {
       "${local.event_rule}/pktx-*",
       "${local.lambda_fn}:pktx-*",
       "${local.log_group}:/aws/lambda/pktx-*",
+      "${local.sns_topic}:pktx-*",
     ]
   }
   statement {
@@ -350,7 +356,7 @@ data "aws_iam_policy_document" "deploy" {
     resources = ["*"]
   }
 
-  # --- KMS: only keys tagged for this env (Lambda env-var key) ---
+  # --- KMS: only keys tagged for this env (Lambda env-var key, alert topic key) ---
   statement {
     sid       = "KmsCreateTagged"
     actions   = ["kms:CreateKey", "kms:TagResource"]
@@ -411,6 +417,25 @@ data "aws_iam_policy_document" "deploy" {
       "cloudwatch:UntagResource",
     ]
     resources = ["${local.alarm}:pktx-${each.key}-*"]
+  }
+  statement {
+    sid = "AlertTopic"
+    actions = [
+      "sns:CreateTopic",
+      "sns:DeleteTopic",
+      "sns:GetSubscriptionAttributes",
+      "sns:GetTopicAttributes",
+      "sns:ListSubscriptionsByTopic",
+      "sns:ListTagsForResource",
+      "sns:SetSubscriptionAttributes",
+      "sns:SetTopicAttributes",
+      "sns:Subscribe",
+      "sns:TagResource",
+      "sns:Unsubscribe",
+      "sns:UntagResource",
+    ]
+    # Topic and its subscriptions (topic ARN + ":<id>").
+    resources = ["${local.sns_topic}:pktx-${each.key}-*"]
   }
   statement {
     sid = "Events"

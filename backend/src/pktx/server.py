@@ -24,6 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import HTMLResponse, Response
 from starlette.routing import Route as StarletteRoute
 
+from pktx import monitoring
 from pktx.accomplishment_service import AccomplishmentService
 from pktx.api.routes import create_router
 from pktx.application_service import ApplicationService
@@ -42,12 +43,14 @@ from pktx.config import (
     resolve_clerk_publishable_key,
     resolve_cors_origins,
     resolve_db_url,
+    resolve_environment,
     resolve_frontend_dir,
     resolve_git_sha,
     resolve_pool_max,
     resolve_pool_min,
     resolve_port,
     resolve_public_url_optional,
+    resolve_sentry_frontend_dsn,
 )
 from pktx.contact_service import ContactService
 from pktx.database import init_pool
@@ -60,6 +63,7 @@ from pktx.db import (
     end_scope,
 )
 from pktx.link_service import LinkService
+from pktx.monitoring import init_monitoring
 from pktx.note_service import NoteService
 from pktx.oauth_theme import ICON_DATA_URI, ThemedAuthPagesMiddleware
 from pktx.resume_service import ResumeService
@@ -77,6 +81,8 @@ logger = logging.getLogger("pktx")
 CLERK_KEY_PLACEHOLDER = "%PKTX_CLERK_PUBLISHABLE_KEY%"
 VERSION_PLACEHOLDER = "%PKTX_VERSION%"
 GIT_SHA_PLACEHOLDER = "%PKTX_GIT_SHA%"
+SENTRY_DSN_PLACEHOLDER = "%PKTX_SENTRY_DSN%"
+ENVIRONMENT_PLACEHOLDER = "%PKTX_ENVIRONMENT%"
 
 Scope = MutableMapping[str, Any]
 Message = MutableMapping[str, Any]
@@ -96,9 +102,10 @@ class SPAStaticFiles(StaticFiles):
     priority, so /api/*, /health, and /mcp/* are never intercepted.
 
     index.html is rendered once with runtime config (the Clerk publishable
-    key, app version, git sha) substituted for its placeholders, so a single
-    image serves every environment. It is sent ``no-cache`` so a deploy is
-    picked up at once; the hashed assets it references stay cacheable.
+    key, app version, git sha, frontend Sentry DSN, environment) substituted
+    for its placeholders, so a single image serves every environment. It is
+    sent ``no-cache`` so a deploy is picked up at once; the hashed assets it
+    references stay cacheable.
     """
 
     def __init__(
@@ -108,6 +115,8 @@ class SPAStaticFiles(StaticFiles):
         publishable_key: str = "",
         version: str = "",
         git_sha: str = "",
+        sentry_dsn: str = "",
+        environment: str = "",
     ) -> None:
         super().__init__(directory=directory, html=True)
         page = (Path(directory) / "index.html").read_text(encoding="utf-8")
@@ -115,6 +124,8 @@ class SPAStaticFiles(StaticFiles):
             (CLERK_KEY_PLACEHOLDER, publishable_key),
             (VERSION_PLACEHOLDER, version),
             (GIT_SHA_PLACEHOLDER, git_sha),
+            (SENTRY_DSN_PLACEHOLDER, sentry_dsn),
+            (ENVIRONMENT_PLACEHOLDER, environment),
         ):
             page = page.replace(placeholder, html.escape(value, quote=True))
         self._index_html = page
@@ -298,6 +309,7 @@ class DBSessionToolMiddleware(Middleware):
         user_token = None
         if self._user_id is not None:
             user_token = current_user_id_var.set(self._user_id)
+            monitoring.set_user(self._user_id)
         try:
             outer = current_holder()
             if outer is not None:
@@ -595,6 +607,8 @@ def create_app(
                 publishable_key=resolve_clerk_publishable_key(),
                 version=resolve_app_version(),
                 git_sha=resolve_git_sha(),
+                sentry_dsn=resolve_sentry_frontend_dsn(),
+                environment=resolve_environment(),
             ),
             name="frontend",
         )
@@ -631,6 +645,7 @@ def main() -> None:
 
     configure_logging()
     load_ssm_secrets()  # before any resolve_*: fills secret env vars in AWS
+    init_monitoring()  # no-op without SENTRY_DSN
 
     if args.stdio:
         user_id = resolve_stdio_user_id()

@@ -26,6 +26,12 @@ variable "alarm_period_seconds" {
   default     = 300
 }
 
+variable "alert_email" {
+  description = "Email that receives alarm notifications (confirm the SNS subscription once). Empty = topic only."
+  type        = string
+  default     = ""
+}
+
 variable "tags" {
   description = "AWS resource tags applied to all resources in this module."
   type        = map(string)

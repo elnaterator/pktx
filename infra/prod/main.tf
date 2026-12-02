@@ -8,6 +8,7 @@ module "observability" {
   lambda_function_name = "pktx-${var.environment}"
   log_retention_days   = var.log_retention_days
   error_threshold      = var.error_threshold
+  alert_email          = var.alert_email
 
   tags = {
     environment = var.environment
@@ -42,8 +43,9 @@ module "lambda" {
   ]
 
   environment_variables = {
-    PKTX_SSM_PREFIX = "/pktx/${var.environment}"
-    PKTX_VERSION    = var.app_version
+    PKTX_SSM_PREFIX  = "/pktx/${var.environment}"
+    PKTX_VERSION     = var.app_version
+    PKTX_ENVIRONMENT = var.environment
 
     # Public configuration (served to browsers / OAuth clients), so tfvars.
     PKTX_PUBLIC_URL       = var.public_url
@@ -51,6 +53,11 @@ module "lambda" {
     CLERK_ISSUER          = var.clerk_issuer
     CLERK_JWKS_URL        = "${var.clerk_issuer}/.well-known/jwks.json"
     CLERK_OAUTH_CLIENT_ID = var.clerk_oauth_client_id
+
+    # Sentry error tracking (unset = off). DSNs are public by design: the
+    # frontend one is served in index.html, so neither belongs in SSM.
+    SENTRY_DSN          = var.sentry_dsn
+    SENTRY_FRONTEND_DSN = var.sentry_frontend_dsn
 
     # Redirect URIs allowed for hosted MCP clients, on top of the loopback
     # patterns the app always allows.

@@ -5,7 +5,7 @@ pktx runs on **AWS Lambda** (arm64) as a container image stored in **ECR**. All 
 | Stack | What | Applied by |
 |---|---|---|
 | `infra/shared` | GitHub OIDC provider, CI roles, Lambda permissions boundaries | The owner, by hand (CI only plans it) |
-| `infra/dev`, `infra/prod` | ECR repo, Lambda + Function URL, IAM exec role, KMS key, logs, alarm, keep-warm | CI (`deploy-dev.yml`, `deploy-prod.yml`); `make deploy` as break-glass |
+| `infra/dev`, `infra/prod` | ECR repo, Lambda + Function URL, IAM exec role, KMS keys, logs, alarm + SNS alert topic, keep-warm | CI (`deploy-dev.yml`, `deploy-prod.yml`); `make deploy` as break-glass |
 
 Each stack has its own state bucket; Terraform locks state with an S3 lock file (`use_lockfile`), so there are no DynamoDB tables. CI runs Terraform 1.17 with the AWS provider 6.x; provider versions and hashes are pinned in each stack's committed `.terraform.lock.hcl`.
 
@@ -75,6 +75,9 @@ Owner AWS credentials (`aws configure` / `AWS_PROFILE`) are needed only for the 
 | `clerk_publishable_key` | Clerk → API Keys (`pk_test_…` / `pk_live_…`); injected into `index.html` at serve time |
 | `clerk_issuer` | Clerk → API Keys → Frontend API URL; the JWKS URL is derived from it |
 | `clerk_oauth_client_id` | Clerk → OAuth applications → app with redirect URI `<public_url>/auth/callback` |
+| `sentry_dsn` | Sentry → project `pktx-server` → Client Keys (DSN). Empty = backend error tracking off |
+| `sentry_frontend_dsn` | Sentry → project `pktx-frontend` → Client Keys (DSN); injected into `index.html`. Empty = frontend tracking and the Feedback link off |
+| `alert_email` | Who gets CloudWatch alarm emails (SNS). Optional; see [Monitoring and alerts](#monitoring-and-alerts) |
 
 `extra_client_redirect_uris`, `authorized_parties` and sizing are tfvars too. The image digest is never in tfvars; the deploy scripts pass it.
 
@@ -291,6 +294,19 @@ Backups are **Neon's**, not this repo's. There is nothing to provision and nothi
 - Restoring is a Neon-console operation: branch → *Restore*, pick a timestamp
 
 Users can take their own data out at any time via **Export my data** in the account menu (`GET /api/export`), which returns their full dataset as JSON.
+
+---
+
+## Monitoring and alerts
+
+Two channels, both optional:
+
+- **Sentry** (org `nathan-hadzariga`, projects `pktx-server` + `pktx-frontend`): unhandled backend exceptions (REST and MCP tools), `pktx` logger `ERROR` records, frontend render crashes and 5xx/network failures, plus traces (10% deployed) and logs. Events carry `release` = `PKTX_VERSION`, `environment` = `dev`/`prod`, and the Clerk user id only. Request bodies, query strings, cookies, most headers, stack-frame locals and MCP tool arguments are never sent (`backend/src/pktx/monitoring.py`, `frontend/src/services/monitoring.ts`). The in-app **Feedback** link (footer, user menu) posts to Sentry User Feedback. New issues email the owner (Sentry's default alert rule). Expected answers (4xx, `ToolError`) are not reported.
+- **CloudWatch**: the `pktx-<env>-errors` Lambda alarm publishes to SNS topic `pktx-<env>-alerts`. Set `alert_email` in that env's tfvars (or `TF_VAR_alert_email` for a break-glass apply), apply, then click the confirmation link AWS emails once.
+
+DSNs are public by design (the frontend one is in every page), so they are tfvars, never SSM. Rotate one by creating a new key in the Sentry project, updating tfvars, and deploying. Test an alarm email: `aws cloudwatch set-alarm-state --alarm-name pktx-dev-errors --state-value ALARM --state-reason test`.
+
+Stack traces from the minified frontend bundle are not source-mapped yet (release names are deploy-time, upload would need a build-time Sentry token).
 
 ---
 

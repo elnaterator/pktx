@@ -9,6 +9,11 @@ import { queryClient } from './services/queryClient'
 import { ToastProvider } from './components/toast'
 import { clerkAppearance } from './theme/clerk'
 import { resolveClerkPublishableKey } from './utils/clerkPublishableKey'
+import { initMonitoring } from './services/monitoring'
+import AppErrorBoundary from './components/AppErrorBoundary'
+
+// Before anything renders, so the first error is caught too. No-op without a DSN.
+initMonitoring()
 
 const publishableKey = resolveClerkPublishableKey()
 
@@ -27,7 +32,9 @@ createRoot(document.getElementById('root')!).render(
         appearance={clerkAppearance}
       >
         <ToastProvider>
-          <App />
+          <AppErrorBoundary>
+            <App />
+          </AppErrorBoundary>
         </ToastProvider>
       </ClerkProvider>
       {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}

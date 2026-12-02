@@ -1,17 +1,18 @@
-import { useLayoutEffect } from 'react'
+import { useEffect, useLayoutEffect } from 'react'
 import { BrowserRouter, Link } from 'react-router'
 import { SignedIn, SignedOut, useAuth } from '@clerk/clerk-react'
 import Navigation from './components/Navigation'
 import UserMenu from './components/UserMenu'
 import ConnectButton from './components/ConnectButton'
 import MobileTabBar from './components/MobileTabBar'
-import VersionBadge from './components/VersionBadge'
+import AppFooter from './components/AppFooter'
 import { setTokenGetter } from './services/api'
+import { setMonitoringUser } from './services/monitoring'
 import LandingPage from './components/LandingPage'
 import AppRoutes from './router'
 
 function AuthenticatedApp() {
-  const { getToken } = useAuth()
+  const { getToken, userId } = useAuth()
 
   // useLayoutEffect runs in the layout phase (synchronous, before browser paint),
   // which completes before any child useEffect hooks run in the passive phase.
@@ -20,6 +21,12 @@ function AuthenticatedApp() {
     setTokenGetter(() => getToken())
     return () => setTokenGetter(null)
   }, [getToken])
+
+  // Errors and feedback carry the Clerk user id only (no email or name).
+  useEffect(() => {
+    setMonitoringUser(userId)
+    return () => setMonitoringUser(null)
+  }, [userId])
 
   return (
     <div className="app">
@@ -41,7 +48,7 @@ function AuthenticatedApp() {
         <main>
           <AppRoutes />
         </main>
-        <VersionBadge className="app-footer" />
+        <AppFooter className="app-footer" showFeedback />
         <MobileTabBar />
       </div>
     </div>

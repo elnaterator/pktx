@@ -6,6 +6,9 @@
   margin: 0 auto;
   padding: var(--space-6) var(--space-9);
   background-color: var(--bg-primary);
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-6);
 }
 
 .version {
@@ -20,6 +23,24 @@
 .version:hover,
 .version:focus-within {
   opacity: 0.8;
+}
+
+.feedback {
+  font: inherit;
+  font-size: var(--font-size-2);
+  line-height: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.feedback:hover,
+.feedback:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
 }
 
 .link {

@@ -118,3 +118,29 @@ variable "clerk_oauth_client_id" {
   description = "Client id of the Clerk OAuth app the MCP OAuth proxy uses upstream."
   type        = string
 }
+
+variable "sentry_dsn" {
+  description = "Sentry DSN of the pktx-server project (public, not a secret). Empty = backend error tracking off."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.sentry_dsn == "" || can(regex("^https://[0-9a-f]+@[^/]+/[0-9]+$", var.sentry_dsn))
+    error_message = "sentry_dsn must be empty or https://<key>@<host>/<project-id>."
+  }
+}
+
+variable "sentry_frontend_dsn" {
+  description = "Sentry DSN of the pktx-frontend project, served in index.html (public). Empty = frontend error tracking and feedback off."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.sentry_frontend_dsn == "" || can(regex("^https://[0-9a-f]+@[^/]+/[0-9]+$", var.sentry_frontend_dsn))
+    error_message = "sentry_frontend_dsn must be empty or https://<key>@<host>/<project-id>."
+  }
+}
+
+variable "alert_email" {
+  description = "Email that receives CloudWatch alarm notifications via SNS (confirm once). Empty = no email."
+  type        = string
+  default     = ""
+}

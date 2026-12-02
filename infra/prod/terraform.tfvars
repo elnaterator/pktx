@@ -11,6 +11,13 @@ clerk_publishable_key = "pk_live_Y2xlcmsubmF0aGFuaGFkemFyaWdhLmNvbSQ"
 clerk_issuer          = "https://clerk.nathanhadzariga.com"
 clerk_oauth_client_id = "uou7A49adjxpELH3"
 
+# Sentry (public DSNs; environment tag tells dev from prod in the same projects).
+sentry_dsn          = "https://871dad1f316ce5257e797f60ba5a2fea@o4512525150650368.ingest.us.sentry.io/4512525179944960"
+sentry_frontend_dsn = "https://c7a297d0994cc25c0c258865289f762c@o4512525150650368.ingest.us.sentry.io/4512525180076032"
+
+# CloudWatch alarm email (SNS). Set to receive alerts; confirm the subscription once.
+# alert_email = "you@example.com"
+
 # Hosted MCP client callbacks (loopback clients need no entry here).
 extra_client_redirect_uris = [
   "https://chatgpt.com/connector/oauth/*",
