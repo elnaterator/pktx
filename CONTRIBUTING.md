@@ -1,105 +1,97 @@
-# Contributing to pktx
+# Contributing
 
-Thanks for your interest in contributing! This document covers the development workflow,
-project conventions, and what to expect when opening a pull request.
+## Setup
 
-## Development setup
+Tools (install once):
 
-Install the required tools (see the [README](README.md#required-tools)): `uv`, Node.js 22+,
-Docker, Trivy, and `make`. Terraform and the AWS CLI are only needed for infra work.
+| Tool | Version | Needed for |
+|---|---|---|
+| [uv](https://docs.astral.sh/uv/getting-started/installation/) | latest | backend |
+| [Node.js](https://nodejs.org/en/download) | 22+ | frontend |
+| [Docker](https://docs.docker.com/get-docker/) | any | `make run`, backend tests |
+| [Trivy](https://trivy.dev/latest/getting-started/installation/) | 0.75+ | `make check` IaC scan |
+| actionlint, shellcheck | latest | `make check` CI lint (`brew install actionlint shellcheck`) |
+| [Terraform](https://developer.hashicorp.com/terraform/install) | 1.11+ (CI 1.17) | infra only |
+| [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) | 2.x | infra only |
 
 ```bash
 make setup   # uv sync + npm ci
-make run     # full app via Docker Compose (app + Postgres)
+make run     # app + Postgres via Docker Compose
 ```
 
-For a faster inner loop, run the pieces directly:
+Copy `.env.example` → `.env`, fill Clerk values ([configuration](docs/configuration.md)).
+
+Fast inner loop:
 
 ```bash
-# Backend (from backend/) — needs a PKTX_DB_URL pointing at Postgres
-cd backend && make run        # uv run pktx (HTTP server on :8000)
-
-# Frontend (from frontend/) — Vite dev server with HMR, proxies /api to :8000
-cd frontend && make run
+cd backend && make run    # :8000, needs PKTX_DB_URL → Postgres
 ```
-
-Copy `.env.example` to `.env` and fill in the Clerk values (a free Clerk account works).
-
-## Checks and tests
-
-All of these must pass before a PR is merged (CI runs them too):
 
 ```bash
-make check      # everything: lint + typecheck + audit + test + IaC scan
-make format     # auto-format (ruff + prettier-style ESLint fixes)
+cd frontend && make run   # Vite :5173, HMR, proxies /api → :8000
 ```
 
-Backend tests use [testcontainers](https://testcontainers.com/) to spin up a real
-PostgreSQL, so Docker must be running. Test layout:
+Using `vite dev`: add `http://localhost:5173` to `CLERK_AUTHORIZED_PARTIES`, set `VITE_MCP_SERVER_URL=http://localhost:8000/mcp`.
 
-- `backend/tests/unit/` — service and model logic
-- `backend/tests/contract/` — REST + MCP API contracts
-- `backend/tests/integration/` — end-to-end flows across interfaces
-- `frontend/src/__tests__/` — Vitest + React Testing Library component tests
+## Checks
 
-New behavior needs tests at the appropriate layer; bug fixes need a regression test.
+```bash
+make check    # lint + typecheck + audit + test + IaC scan + CI lint. Must pass before merge; CI runs same
+make format   # ruff format (backend). Frontend has no formatter yet
+```
+
+Tests: backend uses testcontainers (real Postgres, Docker must run).
+
+- `backend/tests/unit/` — service + model logic
+- `backend/tests/contract/` — REST + MCP contracts
+- `backend/tests/integration/` — cross-interface flows, route scoping
+- `frontend/src/__tests__/` — Vitest + React Testing Library
+
+New behavior → tests at right layer. Bug fix → regression test.
 
 ## Security checks
 
-`make check` fails on any of these:
+`make check` fails on:
 
-- **ruff `S` (bandit) rules**: Python security lint. Suppress a false positive with
-  `# noqa: S<code> — <why it is safe>`. A bare `noqa` is not accepted in review.
-- **`pip-audit`** (`make -C backend audit`): known CVEs in the locked runtime deps.
-- **`npm audit --audit-level=high --omit=dev`** (`make -C frontend audit`).
-- **Trivy IaC** (`make tf-check`): HIGH/CRITICAL Terraform misconfigurations.
+- **ruff `S`** (bandit). False positive: `# noqa: S<code> — <why safe>`. Bare `noqa` rejected.
+- **pip-audit** (`make -C backend audit`) — CVEs in locked runtime deps.
+- **npm audit** `--audit-level=high --omit=dev` (`make -C frontend audit`).
+- **Trivy IaC** (`make tf-check`) — HIGH/CRITICAL Terraform misconfig.
 
-CI's `Security` workflow also scans the built image and the repo for secrets with Trivy,
-on every PR and weekly. CodeQL runs through GitHub's default setup.
+CI `Security` workflow also Trivy-scans built image + repo secrets (every PR, weekly). CodeQL via GitHub default setup.
 
-**Waivers** (only when no fix exists, or the finding doesn't apply):
+Waivers (only when no fix exists or finding doesn't apply):
 
 | Scanner | Where | Format |
 |---|---|---|
 | pip-audit | `PIP_AUDIT_IGNORE` in `backend/Makefile` | ID + reason + expiry comment |
-| Trivy image / secret | `.trivyignore` | ID + `exp:YYYY-MM-DD` + reason comment |
-| Trivy IaC | inline `#trivy:ignore:<ID> <reason>` above the attribute | |
+| Trivy image / secret | `.trivyignore` | ID + `exp:YYYY-MM-DD` + reason |
+| Trivy IaC | inline `#trivy:ignore:<ID> <reason>` above attribute | |
 
-Dependency updates come from Renovate (`renovate.json`): weekly grouped PRs, and
-security fixes immediately. Patch and dev-dependency updates auto-merge once CI passes;
-minor and major updates wait for a human.
+Renovate (`renovate.json`): weekly grouped PRs, security fixes immediately. Patch + dev-dep updates auto-merge on green CI; minor/major wait for human.
 
-## Project conventions
+## Conventions
 
-- **Read [AGENTS.md](AGENTS.md)** for the project layout and
-  [.specify/memory/constitution.md](.specify/memory/constitution.md) for the project
-  principles — both are authoritative.
-- **Python**: 3.11+, full type hints, Pydantic models, `ruff` formatting, `pyright` clean.
-- **TypeScript**: strict mode, CSS Modules for styling, components used by one page live in
-  `pages/<name>/`, shared components in `components/`.
-- **Business logic lives in `*_service.py`**, shared by both the REST routes and MCP tools —
-  never duplicate logic between the two interfaces.
-- **Database changes** go through the migration framework in `backend/src/pktx/migrations.py`
-  (one schema version bump per change).
+Rules live in [AGENTS.md](AGENTS.md) (read it — agents and humans follow same rules). Deeper: [backend](docs/backend.md), [frontend](docs/frontend.md), [resume](docs/resume.md).
 
-## Branches and commits
+Highlights:
 
-- Branch from `main`: `<type>/<short-slug>` where `<type>` is one of
-  `feat`, `fix`, `chore`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`.
-- Use [Conventional Commits](https://www.conventionalcommits.org/):
-  `feat(scope): subject`, `fix: subject`, etc. Subject ≤ 72 chars, imperative mood.
-- Keep commits atomic — one logical change per commit.
+- Business logic in `*_service.py`, shared by REST + MCP. Never duplicate.
+- Every DB/service call takes `user_id`; ownership checked in SQL; miss = 404.
+- Migrations in `backend/src/pktx/migrations.py`, **expand → contract**: previous release must still work on new schema ([why](docs/deployment.md#database-migrations-expand--contract)).
+- Python 3.11+, full type hints, Pydantic, ruff, pyright clean.
+- TypeScript strict, CSS Modules, use UI primitives in `components/`.
 
-## Pull requests
+## Workflow
 
-- Keep PRs focused; unrelated refactors go in separate PRs.
-- Describe **what** changed and **why**; link the issue or roadmap item if one exists.
-- `make check` must be green.
-- PRs touching `infra/` should include `terraform fmt` output and note any resources that
-  will be replaced on apply.
+Planned work tracked in [specs/lite/roadmap.md](specs/lite/roadmap.md), one plan per item (`specs/lite/NNN-*-plan.md`).
 
-## Reporting issues
+- Branch from `main`: `<type>/<short-slug>`, type ∈ `feat fix chore docs refactor perf test build ci`.
+- [Conventional Commits](https://www.conventionalcommits.org/): `feat(scope): subject`, ≤72 chars, imperative. Atomic commits.
+- PRs focused; unrelated refactors separate. Say what + why, link roadmap item.
+- `infra/` PRs: CI posts `terraform plan` comment — call out any replaced resources.
+- Merge to `main` → auto-deploy dev. Prod via `make release` ([deployment](docs/deployment.md#releasing-to-prod)).
 
-Open a GitHub issue with reproduction steps, expected vs. actual behavior, and relevant
-logs. Security issues: please report privately to the maintainer rather than opening a
-public issue.
+## Issues
+
+GitHub issue: repro steps, expected vs actual, logs. Security: [SECURITY.md](SECURITY.md), never public issue.
