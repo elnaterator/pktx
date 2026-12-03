@@ -104,12 +104,10 @@ Each creates a versioned, encrypted, private S3 bucket `pktx-terraform-state-<st
 ### 2. CI identity (`infra/shared`)
 
 ```bash
-terraform -chdir=infra/shared init
+make apply-shared
 ```
 
-```bash
-terraform -chdir=infra/shared apply
-```
+It runs `init`, then `apply`, which shows the plan and waits for you to type `yes`. It refuses to run in CI.
 
 ```bash
 terraform -chdir=infra/shared output
@@ -117,7 +115,7 @@ terraform -chdir=infra/shared output
 
 If the account already has a GitHub OIDC provider, import it first. The address is `aws_iam_openid_connect_provider.github`, and the ID is `arn:aws:iam::<account>:oidc-provider/token.actions.githubusercontent.com`.
 
-Re-apply this stack by hand whenever a PR changes it. CI never applies it, because a role must not be able to widen its own permissions.
+Re-apply this stack by hand (`make apply-shared`) whenever a PR changes it. CI never applies it, because a role must not be able to widen its own permissions.
 
 ### 3. GitHub settings
 

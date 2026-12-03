@@ -10,6 +10,8 @@ env="${1:-}"; require_env_name "$env"
 
 tf_init "$env"
 log "ensure ECR repository exists (infra/${env})"
-# Targeted apply never touches the Lambda, so any well-formed digest will do.
+# Targeted apply never touches the Lambda, but every required variable still
+# needs a value: any well-formed digest and version will do.
 tf "$env" apply -input=false -auto-approve -target=module.lambda.aws_ecr_repository.app \
-  -var "image_digest=sha256:$(printf '0%.0s' {1..64})"
+  -var "image_digest=sha256:$(printf '0%.0s' {1..64})" \
+  -var "app_version=unused"

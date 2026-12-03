@@ -1,4 +1,4 @@
-.PHONY: build run run-local lint test check format tf-lint tf-check ci-lint deploy release setup help
+.PHONY: build run run-local lint test check format tf-lint tf-check ci-lint deploy apply-shared release setup help
 
 AWS_REGION ?= us-west-2
 
@@ -76,6 +76,11 @@ endif
 	  scripts/deploy/smoke.sh $$URL $$VERSION; \
 	  if [ "$(ENV)" = "dev" ]; then scripts/deploy/mark-verified.sh $$SHA; fi; \
 	  echo "==> Deployed $$SHA ($$DIGEST) to $(ENV): $$URL"
+
+apply-shared: ## Owner-only: plan + apply infra/shared (OIDC, CI roles) after a PR changes it. Asks before applying; refuses in CI.
+	@[ "$${CI:-}" != "true" ] || { echo "Error: infra/shared is owner-applied, never by CI"; exit 1; }
+	terraform -chdir=infra/shared init -input=false
+	terraform -chdir=infra/shared apply
 
 release: ## Publish a CalVer GitHub Release (vYYYY.MM.DD[.N]) for SHA (default origin/main); triggers the prod deploy. DRY_RUN=1 to preview.
 	DRY_RUN=$(DRY_RUN) scripts/deploy/release.sh $(SHA)
