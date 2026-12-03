@@ -30,7 +30,6 @@ tests/
 *~
 
 # Project specific
-.specify/
 specs/
 .claude/
 *.db
