@@ -1,143 +1,113 @@
 ---
-roadmap_id: 022
+roadmap_id: "022"
 issue: 79
 ---
 
-# Plan: 022 Deploy prod and self-host daily (beta readiness)
-
-Branch: `feat/022-79-beta-readiness` (from `main`; issue 79 in branch name)
-Import: [040-import-career-data-plan.md](040-import-career-data-plan.md) on `feat/040-import-career-data`
-
-[Issue #79](https://github.com/elnaterator/pktx/issues/79) still pre-#88 wording. Plan follows roadmap on `main` after #88 (`11d9707`): one guided first-run with 040, thin Playwright smoke, clean-client connect checks. Prod standup, 2-week soak, beta gate stay part of 022. Manual.
-
-040 = dependency (import control + `POST /api/import`). That branch also from `main`. Both PRs target `main` → this diff stays one item. Build + merge 040 before this walk.
+# 022 Deploy prod and self-host daily (beta readiness)
 
 ## Overview
 
-New account → home says "Welcome back", counts zeros. Resume empty state → click "New Version", label only. JSON paste only on version that already exists (`ResumeJsonView`). No walk resume → Connect.
-
-Build walk on home. Import = 040.
-
-- Bring resume: upload or paste JSON Resume, or start empty version.
-- Connect assistant. Reuse shipped Connect screen (`ConnectContent`).
-- Log one accomplishment (title enough) → signup-to-first-accomplishment finishes in app, under 5 minutes, no assistant required.
-
-Empty states on that path offer same actions. Account that already has resume never sees walk.
-
-Rest of 022 stays open after code merges: prod up, owner uses daily 2 weeks, connect verified on clean clients, beta invites wait on soak + 023.
+Prod soak stays. First-run changes. Most users have no JSON Resume. Value comes from connected assistant, not upload/paste form. Walk order: connect → sample prompts → app sees what assistant wrote. 040 not a dependency. JSON upload + export restore stay optional later (040).
 
 ## Acceptance criteria
 
-Code:
-
-- [ ] Signed-in home, zero resumes, no dismiss flag → three-step walk replaces welcome carousel. Stat cards stay.
-- [ ] Step 1 creates resume from JSON Resume file, pasted JSON Resume text, or "Start empty", then advances. Validation errors stay on step.
-- [ ] "I'll do this later" hides walk on this browser. Compact import / start-empty prompt stays on home while resume count = 0.
-- [ ] Any resume (created here, New Version, or pktx export restore) hides walk, including fresh browser.
-- [ ] Step 2 shows same MCP URL, assistant picker, steps, and "List my resumes" prompt as `/connect`. Continue does not wait for tool call.
-- [ ] Step 3 saves accomplishment with title only, then links to that resume + Accomplishments. Skip available.
-- [ ] Resume list, zero versions → same import control + New Version. Accomplishment list, zero items → copy says title enough + offers New.
-- [ ] 375px width: no horizontal overflow. Controls = shared `Button` / `IconButton`. Theme tokens only.
-- [ ] Vitest covers show / dismiss / advance. `make check` green.
-- [ ] Playwright smoke: signed-out landing, then (Clerk e2e env set) sign-in, connect step shows `/mcp` URL, save first accomplishment. Not part of `make check` or required `check` job.
-
-Manual. Still required before 022 done. Merging walk does not check these:
-
-- [ ] Prod standing (`infra/prod` applied, smoke against prod green).
-- [ ] Owner uses prod daily 2 weeks. Friction from soak fixed or filed before any beta invite.
-- [ ] Connect verified on machine other than dev box: Claude Desktop, Claude web, ChatGPT, Cursor, VS Code. Time from open client → successful "List my resumes" tool call written in Testing table.
-- [ ] Beta invites stay closed until soak clean + 023 (privacy, terms, account deletion) shipped.
+- [ ] Prod (`infra/prod`) live. Owner uses it daily 2 weeks. Friction fixed or filed before beta invites.
+- [ ] Signed-in user with no resume and no accomplishment sees walk on home. User who already has both does not. Dismiss hides it and stays hidden.
+- [ ] Step 1 is connect. Per-client steps come from existing `connectAssistants.ts` (Claude, ChatGPT / Codex, Cursor, VS Code, and the rest that file already lists). No second copy of those steps.
+- [ ] Connect step shows waiting until first authenticated MCP tool call for that user, then flips to connected. Copying the URL or finishing OAuth consent alone does not flip it.
+- [ ] After connected, walk shows copyable prompts. At least these three intents, wording can tighten but must stay this job: paste or attach a resume and have the assistant set up a base resume; interview about the current role and log 3 accomplishments; log what shipped this week.
+- [ ] When a resume exists, walk checks it off and links to it. When an accomplishment exists, walk checks it off and links to it. Both created by the assistant, no upload form and no paste form on the walk.
+- [ ] "No assistant? Start empty" is a secondary control. It leaves the walk and shows real empty states (create a resume, create an accomplishment). No dead end that only says click New Version.
+- [ ] Signup to first accomplishment under 5 min when the assistant path works. Clock is manual.
+- [ ] Playwright smoke: sign in, reach connect, see first accomplishment after a seeded or mocked MCP call. No live Claude/Cursor/ChatGPT in CI. Not part of `make check`. Not the required CI job `check`.
+- [ ] Clean-client pass recorded for Claude Desktop, Claude web, ChatGPT, Cursor, VS Code: time to first successful tool call, or the failure. Manual.
+- [ ] `make check` green on the build that lands this. Beta invites still wait on the soak and on 023.
 
 ## Open questions
 
-- [ ] Paste box contents? — _proposed: JSON Resume document only, same as file upload. Plain resume text, PDF, LinkedIn out (with rest of 040). Box says so when text is not JSON object._
-- [ ] Walk include accomplishment, or stop after connect? — _proposed: step 3, title only, skippable. Roadmap clock = signup-to-first-accomplishment. Smoke must create one inside app. Shorter summary (import, then connect) = steps 1–2. Step 3 makes clock + smoke true without hunting nav._
+- What counts as connected — _proposed: first successful authenticated MCP tool call. `tools/list` and OAuth consent do not count. Stamp stays null until a tool runs._
+- What "No assistant? Start empty" creates — _proposed: nothing. It dismisses the walk. Empty resume list and empty accomplishment list offer the existing create actions. No blank resume auto-inserted._
 
 ## Design
 
 ```
-zero resumes, walk not dismissed
-        │
-        ▼
- home: stat cards + walk (carousel hidden)
-        │
-        ├─ 1 Bring a resume
-        │    upload .json | paste JSON Resume | Start empty | Later
-        │    secondary: Restore pktx export (040) → done, leave walk
-        │
-        ├─ 2 Connect an assistant
-        │    ConnectContent as-is (URL, picker, steps, test prompt)
-        │
-        └─ 3 Log one win
-             title (+ optional STAR, collapsed)
-             → links to new resume + /accomplishments
+home, empty account
+        |
+        v
+   connect step  (ConnectContent + live mcp_connected_at)
+        |
+        v
+   sample prompts (copy). assistant calls MCP
+        |
+        +-- first tool call --> connected
+        +-- create_resume / update_resume* --> resume checked, link
+        +-- create_accomplishment --> accomplishment checked, link
+        |
+        +-- "No assistant? Start empty" --> dismiss, empty states
 ```
 
-Show walk only when resume list loaded, length 0, and `localStorage["pktx.firstRun.dismissed"]` ≠ `"1"`. Storage throw must not break home. Dismiss writes flag. Any resume created → query result hides walk. Flag no longer needed.
+**Profile.** No profile resource. "Set up my PKTX profile" means the default resume `basics` (name, label, email, summary). 043 voice profile stays out.
 
-"Start empty" posts `{label}` to existing create-resume API. Label defaults "My resume", editable. 040 makes first version default. Today insert stays `is_default = 0` (`create_resume_version` inserts 0; nothing promotes first row).
+**Resume from free text.** No parser tool. Assistant turns pasted or attached text into a JSON Resume document and calls `create_resume(label, data=...)`. Then `update_resume_basics` / `add_resume_entry` for edits. `create_resume` `data` is a `Resume` model, not a prose string. Attach happens in the chat client. PKTX never receives the file.
 
-Step 2 renders `ConnectContent` inside walk. Assistant data stays in `connectAssistants.ts`. No second copy of steps. Embed too tall → prop may hide extras. URL, picker, steps, test prompt stay.
+**Accomplishments.** `create_accomplishment(title, situation?, task?, action?, result?, accomplishment_date?, tags?)` exists. Title required. STAR optional. No bulk tool. Prompt says call it once per win. `bulk_create_accomplishments` stays 044.
 
-Step 3 uses existing accomplishment create mutation. Required field = title, match `accomplishment_service`. Situation / task / action / result behind disclosure → fast path = one field.
+**First resume is default.** `create_resume_version` inserts `is_default = 0`. `get_resume()` with no id fails when no default. First create for a user with zero resumes must become default, or the assistant's "base resume" is invisible to `get_resume()`. That promotion moves here (was sitting in the 040 plan). Later 040 import must not steal an existing default.
 
-After dismiss, home = current welcome + one line: import JSON Resume, start empty, or restore export. Resume list empty state uses same import control (040) beside New Version → actions remain after walk gone.
+**Connected signal.** None today. `users` is `id, email, display_name, created_at`. `oauth_kv` is proxy state, not a user-facing flag. `UserContextToolMiddleware.on_call_tool` knows the token `sub` and upserts `users`, then forgets. Add nullable `users.mcp_connected_at`. On a successful tool call, set it once (`WHERE mcp_connected_at IS NULL`). `GET /api/me` returns `{id, mcp_connected_at}` for the caller only. Walk polls that plus resume list plus accomplishment list while it is open.
 
-Signed-out visitors still see `LandingPage` + Clerk sign-in button. Walk only inside `AuthenticatedApp`.
+**Instructions.** `FastMCP("pktx", ...)` has no `instructions=`. 041 owns tailor / search / cover-letter instructions. This item adds a short `instructions=` so the sample prompts map to existing tools: pasted resume text → JSON Resume → `create_resume` (set default if none) → `update_resume_basics` as needed; each win → `create_accomplishment`. Do not add a prose parser. Do not add a profile table. Do not build 041 here.
 
-**Touches**
-
-- `frontend/src/pages/home/index.tsx` (mod) — carousel → walk; compact prompt after dismiss
-- `frontend/src/pages/home/FirstRun.tsx` (new) + `FirstRun.module.css` (new)
-- `frontend/src/pages/home/HomeView` test (new or extended)
-- `frontend/src/pages/accomplishments/AccomplishmentListView.tsx` (mod) — empty copy
-- `frontend/src/components/connect/ConnectContent.tsx` (mod) — only if embed needs prop
-- `frontend/e2e/first-run.spec.ts` (new), `frontend/playwright.config.ts` (new), `frontend/e2e/global.setup.ts` (new)
-- `frontend/package.json` (mod), `frontend/Makefile` (mod), `.gitignore` (mod) — Playwright dep, `make e2e`, ignore `playwright-report/` + `test-results/`
-- Resume empty state + import control = 040
+**Touches:** `frontend/src/pages/home/FirstRun.tsx` (new), `frontend/src/pages/home/firstRunPrompts.ts` (new), `frontend/src/pages/home/index.tsx` (mod), `frontend/src/components/connect/ConnectContent.tsx` (mod, live status only), `frontend/src/services/api/` me client (new), `backend/src/pktx/migrations.py` (mod), `backend/src/pktx/auth.py` (mod), `backend/src/pktx/server.py` (mod, `instructions=`), `backend/src/pktx/api/routes.py` (mod), `backend/src/pktx/resume_service.py` (mod, first resume default), `backend/tests/integration/test_route_scoping.py` (mod), resume + MCP contract tests (mod), `frontend/e2e/` (new), empty-state copy on resume and accomplishment lists (mod).
 
 ## Steps
 
-040 T01–T05 first. Walk calls that control.
+1. **T01 — First resume becomes default.** In `create_resume`, when the user has no default, the new row is the default. Same for the MCP tool, because it calls the service. Test: first create, `get_resume()` with no id returns it. Second create does not replace the default. Owner scoped. No 040.
 
-- [ ] T01 Walk shell on home: three steps, progress "Step N of 3", show/hide rules, dismiss flag, storage failure tolerated. Vitest.
-- [ ] T02 Step 1: 040 import control, Start empty, Later. JSON Resume or empty version success → step 2. Pktx export restore toasts counts + leaves walk.
-- [ ] T03 Step 2: embed `ConnectContent`. Continue advances. Copy URL still works.
-- [ ] T04 Step 3: title field, optional STAR disclosure, save via accomplishment mutation, skip, done links.
-- [ ] T05 Dismissed home prompt. Accomplishment empty copy.
-- [ ] T06 Playwright: landing sign-in button while signed out; signed-in path through connect URL + first accomplishment when Clerk e2e env present; skip with named reason when absent. `make e2e` in `frontend/`. Not in workflow `check` job. Not in `make check`.
-- [ ] T07 `make check` green.
+2. **T02 — Connected stamp.** Expand migration: `users.mcp_connected_at TIMESTAMP NULL`. In `UserContextToolMiddleware`, after the tool returns success, set the column once for that `sub`. Failed tool calls do not stamp. `GET /api/me` returns the caller's id and timestamp. Register the route in `test_route_scoping.py` (own row only). Test: tool call sets it; second call leaves the timestamp; another user gets 404/empty own row, never this user's timestamp. stdio `PKTX_USER_ID` counts as a call for that user. Do not read `oauth_kv` for this.
+
+3. **T03 — Short server instructions.** Set `instructions=` on the `FastMCP` in `_build_mcp`. Text covers only: structure a pasted resume into JSON Resume and `create_resume`; edit with `update_resume_basics` / entry tools; log wins with `create_accomplishment` (title required, one call each). No tailor, no search, no bulk. 041 extends this string later. Test: initialize (or the tool listing the server exposes) includes the text.
+
+4. **T04 — Walk shell.** Home, after lists load: show when resume count is 0 and accomplishment count is 0 and not dismissed. Once either exists, keep the walk up until both exist or the user dismisses. Both exist → hide. Dismiss stored per browser (`useStoredState`). Already-populated account → no walk.
+
+5. **T05 — Connect step.** Reuse `ConnectContent` / `connectAssistants.ts`. Poll `GET /api/me` while the step is showing. `mcp_connected_at` non-null → connected. Prompts stay behind that flip, plus a text control to show prompts anyway if the stamp is slow. No new assistant strings in JSX.
+
+6. **T06 — Sample prompts.** Data in `firstRunPrompts.ts`. Copy button per prompt. Three intents from acceptance criteria. Prompt text tells the assistant which tools to call (so it works even before the user reads server instructions).
+
+7. **T07 — Detect results.** Poll resume list and accomplishment list while the walk is open. First resume: check + link to that resume. First accomplishment: check + link to that accomplishment. Created via REST "start empty" still counts if the row exists. The happy path is the assistant.
+
+8. **T08 — Start empty + empty states.** Secondary link dismisses the walk. Resume list empty state offers New Version. Accomplishment list empty state offers New Accomplishment. No JSON upload, no paste box, no accomplishment form inside the walk.
+
+9. **T09 — Playwright.** `@clerk/testing`. Missing Clerk env skips the signed-in path; signed-out landing still runs. Signed-in: land on walk, see connect steps. Seed: test process runs the same tool path the server uses for that user (`create_accomplishment` plus the stamp). No vendor client. No prod-only debug route. UI polls, shows connected and the accomplishment check. Not wired into `make check` or the `check` job.
+
+10. **T10 — `make check`.** Lint, types, tests, audit, Trivy, actionlint. Smoke stays out of that gate.
+
+Manual, not a build step: prod apply, 2-week daily use, clean-client timing table, beta gate (also blocked on 023).
 
 ## Testing
 
-```bash
-cd frontend && make check
-cd backend && make check   # 040 tests; no new backend in 022
-cd frontend && make e2e    # stack already up via `make run`; Clerk env for signed-in path
-```
+- Service: first `create_resume` is default; second is not.
+- MCP contract: `create_resume` with a `Resume` payload returns the document; `create_accomplishment` with only a title returns the row; tool success sets `mcp_connected_at`; tool error does not.
+- Route: `GET /api/me` is the caller only. Hostile user id in the query does not switch rows.
+- FE: walk hidden when both lists non-empty; dismiss persists; connected copy does not show before the timestamp; links point at the created ids.
+- Playwright: smoke above. Skip without secrets.
+- Manual table (not CI):
 
-Signed-in smoke needs `VITE_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, dedicated Clerk test user (`E2E_CLERK_USER_EMAIL`, `E2E_CLERK_USER_PASSWORD`). `@clerk/testing` signs that user in once, reuses `storageState`. Secrets stay out of repo. Missing env → skip signed-in test. Signed-out landing assertion still runs.
-
-Manual UI: new Clerk user, empty account, finish all three steps, reload → walk gone, resume default. Second browser profile, same empty account → walk again until resume exists. Dismiss → compact prompt. Create resume from resume list → both surfaces quiet.
-
-Clean-client log (fill during soak, machine ≠ dev box):
-
-| Client | Machine | Tool call ok | Time to first success | Notes |
-| --- | --- | --- | --- | --- |
-| Claude Desktop | | | | |
-| Claude web | | | | |
-| ChatGPT | | | | |
-| Cursor | | | | |
-| VS Code | | | | |
-
-Prompt: `List my resumes`. Time starts when client opens. Ends when resume list comes back from pktx.
+| Client | Time to first tool call | Pass/fail | Note |
+| --- | --- | --- | --- |
+| Claude Desktop | | | |
+| Claude web | | | |
+| ChatGPT | | | |
+| Cursor | | | |
+| VS Code | | | |
 
 ## Out of scope
 
-- pktx export restore mechanics, JSON validation, first-version default fix (040).
-- PDF, LinkedIn, unstructured resume prose.
-- Prod apply, 2-week soak, sending beta invites (manual criteria above).
-- 012 Storybook, broad Playwright suite in `012-storybook-playwright-plan.md`. This item = one smoke.
-- 023 trust basics, 041 workflows, 043 voice profile, 044 capture, 045 in-chat UI.
-- MCP import tool.
-- Empty-copy rewrite on applications, notes, contacts.
+- 040 JSON Resume upload, paste box, `POST /api/import`, export restore. Not a step here.
+- PDF, LinkedIn, server-side free-text parse.
+- New profile table. 043 voice profile.
+- `bulk_create_accomplishments`, weekly capture (044).
+- Tailor / search / cover-letter instructions (041), beyond the short first-run `instructions=` in T03.
+- Full 012 Playwright suite. Storybook.
+- Beta invites. 023.
+- MCP app inside the chat client (045).
