@@ -202,10 +202,12 @@ Store a user voice and preferences profile in pktx: tone, phrases to avoid, leng
 Add an MCP `capture` prompt plus a `bulk_create_accomplishments` tool. The user pastes rough notes, a brag doc, or a week of Slack highlights; the assistant extracts STAR-shaped drafts, asks one or two follow-up questions where something is vague (especially "what was the measurable result?"), and the user approves the batch before it saves. Dedupe or update against existing accomplishments so it can be run weekly without creating duplicates. Optional later: a "last captured N weeks ago" nudge on the home page (a weekly habit is enough for now). Related to 040 (import of existing career data); this is the ongoing capture loop that keeps the vault current.
 
 
-## 024 Donations via simple payment link - DEFERRED
-Add a GitHub Sponsors or Buy Me a Coffee link in the app footer. Explicitly no billing system, subscriptions, or tiers — a payment link only. Revisit with real billing (Stripe) only if donations become meaningful revenue.
+## 032 Spike: replace OAuth proxy with Clerk native CIMD - DROPPED
 
-**Deferred (2026-12-03):** No real users yet. Revisit once there is a public or beta user base; a donations link is not useful before then.
+Clerk shipped CIMD GA (2026-09-17). Spike whether we can delete the FastMCP `OAuthProxy` (`auth.build_mcp_auth`, `oauth_store.py`, `oauth_kv`, client secret env) and point RFC 9728 protected-resource metadata at Clerk as the authorization server, with a plain JWT verifier on `/mcp`. Throwaway spike branch; test Claude Desktop, Cursor, VS Code (and ChatGPT). Pass only if all hold: (1) `localhost` vs `127.0.0.1` redirect mismatch does not 400, (2) token `aud` bound to `<PKTX_PUBLIC_URL>/mcp` (RFC 8707), (3) revocation-aware validation, (4) consent page and hosted-client redirect allowlist acceptable, (5) Clerk AS metadata advertises `client_id_metadata_document_supported`. Output: written findings plus go/no-go in the research note. If go, add a follow-up item to remove the proxy; if no-go, record why and a re-check trigger.
+Notes: research/clerk-native-cimd.md
+
+**Dropped (2026-11-02):** Desk check against current Clerk docs fails criteria (1) and (2) on paper: redirect URIs must exactly match (no loopback relaxation documented) and no RFC 8707 `resource` / audience binding is documented. Payoff is deleting a few hundred working, tested lines; cost is losing loopback tolerance, audience binding and the themed consent page. Switching IdP (Auth0, Okta, WorkOS, Stytch, Descope, Keycloak) also rejected: migration cost (frontend SDK, REST auth, `user_id` = Clerk `sub`) outweighs it, and the proxy already keeps MCP auth IdP-agnostic. Re-check if Clerk documents RFC 8707 resource indicators and loopback redirect tolerance.
 
 
 ## 042 Due-today view - DEFERRED
@@ -214,12 +216,10 @@ A view of applications or follow-ups that are due today (or otherwise need atten
 **Deferred (2026-12-03):** Hold until beta shows demand for this view. Not part of the first-run, tailoring, or trust-basics work.
 
 
-## 032 Spike: replace OAuth proxy with Clerk native CIMD - DROPPED
+## 024 Donations via simple payment link - DEFERRED
+Add a GitHub Sponsors or Buy Me a Coffee link in the app footer. Explicitly no billing system, subscriptions, or tiers — a payment link only. Revisit with real billing (Stripe) only if donations become meaningful revenue.
 
-Clerk shipped CIMD GA (2026-09-17). Spike whether we can delete the FastMCP `OAuthProxy` (`auth.build_mcp_auth`, `oauth_store.py`, `oauth_kv`, client secret env) and point RFC 9728 protected-resource metadata at Clerk as the authorization server, with a plain JWT verifier on `/mcp`. Throwaway spike branch; test Claude Desktop, Cursor, VS Code (and ChatGPT). Pass only if all hold: (1) `localhost` vs `127.0.0.1` redirect mismatch does not 400, (2) token `aud` bound to `<PKTX_PUBLIC_URL>/mcp` (RFC 8707), (3) revocation-aware validation, (4) consent page and hosted-client redirect allowlist acceptable, (5) Clerk AS metadata advertises `client_id_metadata_document_supported`. Output: written findings plus go/no-go in the research note. If go, add a follow-up item to remove the proxy; if no-go, record why and a re-check trigger.
-Notes: research/clerk-native-cimd.md
-
-**Dropped (2026-11-02):** Desk check against current Clerk docs fails criteria (1) and (2) on paper: redirect URIs must exactly match (no loopback relaxation documented) and no RFC 8707 `resource` / audience binding is documented. Payoff is deleting a few hundred working, tested lines; cost is losing loopback tolerance, audience binding and the themed consent page. Switching IdP (Auth0, Okta, WorkOS, Stytch, Descope, Keycloak) also rejected: migration cost (frontend SDK, REST auth, `user_id` = Clerk `sub`) outweighs it, and the proxy already keeps MCP auth IdP-agnostic. Re-check if Clerk documents RFC 8707 resource indicators and loopback redirect tolerance.
+**Deferred (2026-12-03):** No real users yet. Revisit once there is a public or beta user base; a donations link is not useful before then.
 
 
 ## 012 Storybook and playwright for shared components and e2e UI tests - DEFERRED
