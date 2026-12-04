@@ -49,6 +49,9 @@ htmlcov/
 node_modules/
 frontend/dist/
 frontend/build/
+frontend/playwright-report/
+frontend/test-results/
+frontend/blob-report/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

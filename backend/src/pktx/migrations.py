@@ -89,6 +89,8 @@ def _detect_actual_version(conn) -> int:
     Checked newest-to-oldest; returns the first version whose structural
     marker is present.
     """
+    if _column_exists(conn, "users", "mcp_connected_at"):
+        return 18
     if _table_exists(conn, "oauth_kv"):
         return 13
     if (
@@ -1170,6 +1172,17 @@ def migrate_v16_to_v17(conn) -> None:
     conn.commit()
 
 
+def migrate_v17_to_v18(conn) -> None:
+    """Record the first successful MCP tool call on the user row.
+
+    Nullable. Old code never reads or writes the column, so a previous
+    release keeps running on this schema. ``upsert_user`` does not touch it.
+    """
+    conn.execute("ALTER TABLE users ADD COLUMN mcp_connected_at TIMESTAMP")
+    conn.execute("UPDATE schema_version SET version = %s", (18,))
+    conn.commit()
+
+
 MIGRATIONS: list = [
     migrate_v0_to_v1,
     migrate_v1_to_v2,
@@ -1188,6 +1201,7 @@ MIGRATIONS: list = [
     migrate_v14_to_v15,
     migrate_v15_to_v16,
     migrate_v16_to_v17,
+    migrate_v17_to_v18,
 ]
 
 SCHEMA_VERSION: int = len(MIGRATIONS)

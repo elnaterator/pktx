@@ -22,7 +22,7 @@ from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.middleware import Middleware
 
 from pktx import monitoring
-from pktx.database import upsert_user
+from pktx.database import mark_mcp_connected, upsert_user
 from pktx.db import DBConnection
 
 if TYPE_CHECKING:
@@ -437,6 +437,19 @@ class UserContextToolMiddleware(Middleware):
                     self._upserted.add(sub)
                 except Exception as exc:
                     logger.warning("upsert_user failed in MCP tool middleware: %s", exc)
-            return await call_next(context)
+            try:
+                result = await call_next(context)
+            except BaseException:
+                raise
+            else:
+                # Own UPDATE, same transaction as the tool. A raised tool
+                # never reaches here, so a failure does not stamp. upsert_user
+                # is not used: it would write email/display_name.
+                if sub and self._conn is not None:
+                    try:
+                        await asyncio.to_thread(mark_mcp_connected, self._conn, sub)
+                    except Exception as exc:
+                        logger.warning("mark_mcp_connected failed: %s", exc)
+                return result
         finally:
             current_user_id_var.reset(reset)

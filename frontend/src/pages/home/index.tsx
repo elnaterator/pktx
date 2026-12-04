@@ -14,6 +14,7 @@ import {
 } from '../../hooks/queries'
 import { IconButton } from '../../components/IconButton'
 import { SearchBar } from '../../components/SearchBar'
+import FirstRun from './FirstRun'
 import type { SearchResult } from '../../types'
 import { useDebouncedSearch } from '../../hooks/useDebouncedSearch'
 import {
@@ -378,6 +379,8 @@ export default function HomeView() {
           <span className={styles.statValue}>{stats === null ? '—' : stats.contacts}</span>
         </Link>
       </div>
+
+      <FirstRun />
 
       <div className={styles.globalSearch}>
         <SearchBar

@@ -22,21 +22,21 @@ Prod standup, the 2-week soak, and clean-client timing stay manual. Beta invites
 ## Acceptance criteria
 
 - [ ] Prod (`infra/prod`) live. Owner uses it daily 2 weeks. Friction fixed or filed before beta invites. Manual. Not a build step.
-- [ ] Signed-in home shows the checklist until the user dismisses it. Dismiss stays dismissed in this browser. A control on home reopens it. Reopen shows the same checks (they follow server data, not a one-shot flag).
-- [ ] Step 1 is connect. Per-client steps come from `ConnectContent` / `connectAssistants.ts` (Claude, ChatGPT / Codex, Cursor, VS Code, and the rest that file already lists). No second copy of those steps.
-- [ ] Connect step shows waiting until `users.mcp_connected_at` is set, then reads connected. Copying the URL or finishing OAuth consent alone does not flip it. Only the first successful authenticated MCP tool call does. `tools/list` does not.
-- [ ] `mcp_connected_at` is a nullable timestamp. Stamped by its own `UPDATE ... WHERE mcp_connected_at IS NULL`. Never written by `upsert_user`. `GET /api/me` returns `{id, mcp_connected_at}` for the caller only. A query user id does not switch rows.
-- [ ] Step 2 primary path is one copyable prompt: paste or attach a resume in any format and have the assistant call `create_resume`. Secondary path uploads a file or pastes JSON and creates the resume through the existing `POST /api/resumes` (`{label, data}`). No new import endpoint. No pktx export restore.
-- [ ] First `create_resume` for a user with no default becomes the default. A later create does not replace it. REST and MCP share the service method. `get_resume()` with no id returns that first resume.
-- [ ] When a resume exists, step 2 stays checked and links to the rendered resume (`/resumes/{id}`) and its PDF export (existing PDF download).
-- [ ] Step 3 shows three copyable prompts, wording can tighten but must stay this job: interview about the current role and log 3 accomplishments; log what shipped this week; "Here's a job posting, track it as an application" via the existing application MCP tool.
-- [ ] When an accomplishment exists, step 3 stays checked and links to it.
-- [ ] "No assistant? Start empty" is a secondary control. It dismisses the checklist and creates nothing. Resume and accomplishment lists keep their real empty states (the existing New actions). No blank resume auto-inserted.
-- [ ] `FastMCP` `instructions=` tells assistants to map a pasted or attached resume to JSON Resume and call `create_resume`, and to log each win with `create_accomplishment`. No tailor, no search, no bulk. 041 extends the string later.
+- [x] Signed-in home shows the checklist until the user dismisses it. Dismiss stays dismissed in this browser. A control on home reopens it. Reopen shows the same checks (they follow server data, not a one-shot flag).
+- [x] Step 1 is connect. Per-client steps come from `ConnectContent` / `connectAssistants.ts` (Claude, ChatGPT / Codex, Cursor, VS Code, and the rest that file already lists). No second copy of those steps.
+- [x] Connect step shows waiting until `users.mcp_connected_at` is set, then reads connected. Copying the URL or finishing OAuth consent alone does not flip it. Only the first successful authenticated MCP tool call does. `tools/list` does not.
+- [x] `mcp_connected_at` is a nullable timestamp. Stamped by its own `UPDATE ... WHERE mcp_connected_at IS NULL`. Never written by `upsert_user`. `GET /api/me` returns `{id, mcp_connected_at}` for the caller only. A query user id does not switch rows.
+- [x] Step 2 primary path is one copyable prompt: paste or attach a resume in any format and have the assistant call `create_resume`. Secondary path uploads a file or pastes JSON and creates the resume through the existing `POST /api/resumes` (`{label, data}`). No new import endpoint. No pktx export restore.
+- [x] First `create_resume` for a user with no default becomes the default. A later create does not replace it. REST and MCP share the service method. `get_resume()` with no id returns that first resume.
+- [x] When a resume exists, step 2 stays checked and links to the rendered resume (`/resumes/{id}`) and its PDF export (existing PDF download).
+- [x] Step 3 shows three copyable prompts, wording can tighten but must stay this job: interview about the current role and log 3 accomplishments; log what shipped this week; "Here's a job posting, track it as an application" via the existing application MCP tool.
+- [x] When an accomplishment exists, step 3 stays checked and links to it.
+- [x] "No assistant? Start empty" is a secondary control. It dismisses the checklist and creates nothing. Resume and accomplishment lists keep their real empty states (the existing New actions). No blank resume auto-inserted.
+- [x] `FastMCP` `instructions=` tells assistants to map a pasted or attached resume to JSON Resume and call `create_resume`, and to log each win with `create_accomplishment`. No tailor, no search, no bulk. 041 extends the string later.
 - [ ] Signup to first value under 5 min when the assistant path works. Clock is manual.
-- [ ] Playwright smoke: sign in, reach connect, see the first accomplishment after a seeded or mocked tool path. No live Claude/Cursor/ChatGPT. Not part of `make check`. Not the required CI job `check`.
+- [x] Playwright smoke: sign in, reach connect, see the first accomplishment after a seeded or mocked tool path. No live Claude/Cursor/ChatGPT. Not part of `make check`. Not the required CI job `check`.
 - [ ] Clean-client pass recorded for Claude Desktop, Claude web, ChatGPT, Cursor, VS Code: time to first successful tool call, or the failure. Manual.
-- [ ] `make check` green on the build that lands this.
+- [x] `make check` green on the build that lands this.
 
 ## Design
 
@@ -65,7 +65,7 @@ Stamp runs only after a tool call returns without raising. Failed tool → no st
 
 `GET /api/me` reads the caller row. Missing row → `{id, mcp_connected_at: null}`, no insert. No email in the payload.
 
-**First resume default.** `create_resume_version` still inserts `is_default = 0`. `ResumeService.create_resume` then, in one `transaction()`, promotes that row when the user has no default. Partial unique index stays one default per user. Legacy seed already has a default, so existing creates stay non-default. A new user has zero resumes; the first create is the one `get_resume()` with no id returns.
+**First resume default.** `create_resume_version` still inserts `is_default = 0`. `ResumeService.create_resume` reads whether a default exists, then inserts and, when there is none, promotes that row inside one `transaction()`. The read runs first so an idle connection does not treat `transaction()` as a new transaction and COMMIT it (the test rollback would miss the row). Inside an open request or test transaction it is a savepoint. Partial unique index stays one default per user. Legacy seed already has a default, so existing creates stay non-default. A new user has zero resumes; the first create is the one `get_resume()` with no id returns.
 
 **Resume JSON secondary path.** Client parses text (file or paste). Body must be a JSON object. Label = `basics.name` or `Imported resume`. `POST /api/resumes` validates through the existing service. 040's export restore is not this.
 
@@ -81,25 +81,25 @@ Stamp runs only after a tool call returns without raising. Failed tool → no st
 
 ## Steps
 
-- [ ] T01 — First resume becomes default. In `create_resume`, when the user has no default, the new row is the default. Same for MCP, because it calls the service. Test: first create, `get_resume()` with no id returns it. Second create does not replace the default. Owner scoped.
+- [x] T01 — First resume becomes default. In `create_resume`, when the user has no default, the new row is the default. Same for MCP, because it calls the service. Test: first create, `get_resume()` with no id returns it. Second create does not replace the default. Owner scoped.
 
-- [ ] T02 — Connected stamp. Expand migration v18: `users.mcp_connected_at TIMESTAMP NULL`. `_detect_actual_version` returns 18 when the column exists. `mark_mcp_connected(conn, user_id)` is its own `UPDATE ... WHERE mcp_connected_at IS NULL`. Do not add the column to `upsert_user`. Call it after a successful tool only (`UserContextToolMiddleware` for HTTP `sub`, `DBSessionToolMiddleware` for stdio `PKTX_USER_ID`). No extra commit. Failed tool does not stamp. `UserService.get_me` + `GET /api/me`. Register the route in `test_route_scoping.py` (caller only, leak check). Test: tool success sets it; second call leaves the timestamp; upsert does not set or clear it; email/display_name unchanged by the stamp; another user never sees this timestamp.
+- [x] T02 — Connected stamp. Expand migration v18: `users.mcp_connected_at TIMESTAMP NULL`. `_detect_actual_version` returns 18 when the column exists. `mark_mcp_connected(conn, user_id)` is its own `UPDATE ... WHERE mcp_connected_at IS NULL`. Do not add the column to `upsert_user`. Call it after a successful tool only (`UserContextToolMiddleware` for HTTP `sub`, `DBSessionToolMiddleware` for stdio `PKTX_USER_ID`). No extra commit. Failed tool does not stamp. `UserService.get_me` + `GET /api/me`. Register the route in `test_route_scoping.py` (caller only, leak check). Test: tool success sets it; second call leaves the timestamp; upsert does not set or clear it; email/display_name unchanged by the stamp; another user never sees this timestamp.
 
-- [ ] T03 — Short server instructions. Set `instructions=` on the `FastMCP` in `_build_mcp`. Text covers only: structure a pasted resume into JSON Resume and `create_resume`; log wins with `create_accomplishment` (title required, one call each); a job posting is `create_application`. No tailor, no search, no bulk. Test: initialize result includes the text.
+- [x] T03 — Short server instructions. Set `instructions=` on the `FastMCP` in `_build_mcp`. Text covers only: structure a pasted resume into JSON Resume and `create_resume`; log wins with `create_accomplishment` (title required, one call each); a job posting is `create_application`. No tailor, no search, no bulk. Test: initialize result includes the text.
 
-- [ ] T04 — Checklist shell. Home shows `FirstRun` until `pktx.firstRun.dismissed`. Hide and Show setup checklist share that flag. Steps stay checked from live data when reopened.
+- [x] T04 — Checklist shell. Home shows `FirstRun` until `pktx.firstRun.dismissed`. Hide and Show setup checklist share that flag. Steps stay checked from live data when reopened.
 
-- [ ] T05 — Connect step. Render `ConnectContent` inside step 1. No assistant strings added in JSX. Poll `GET /api/me` while the step is open. Non-null `mcp_connected_at` → connected.
+- [x] T05 — Connect step. Render `ConnectContent` inside step 1. No assistant strings added in JSX. Poll `GET /api/me` while the step is open. Non-null `mcp_connected_at` → connected.
 
-- [ ] T06 — Resume step. Primary prompt in `firstRunPrompts.ts` with `CopyButton`. Secondary control: file or paste → existing `createResume(label, data)`. On a resume: check, link `/resumes/{id}`, existing `PdfDownload`.
+- [x] T06 — Resume step. Primary prompt in `firstRunPrompts.ts` with `CopyButton`. Secondary control: file or paste → existing `createResume(label, data)`. On a resume: check, link `/resumes/{id}`, existing `PdfDownload`.
 
-- [ ] T07 — More prompts. Three prompts in `firstRunPrompts.ts`. Copy button each. Prompt text names the tool (`create_accomplishment` or `create_application`). First accomplishment: check + link `/accomplishments/{id}`.
+- [x] T07 — More prompts. Three prompts in `firstRunPrompts.ts`. Copy button each. Prompt text names the tool (`create_accomplishment` or `create_application`). First accomplishment: check + link `/accomplishments/{id}`.
 
-- [ ] T08 — Start empty. Secondary control sets the dismiss flag and calls no create API. List empty states unchanged.
+- [x] T08 — Start empty. Secondary control sets the dismiss flag and calls no create API. List empty states unchanged.
 
-- [ ] T09 — Playwright. `frontend` `test:e2e` / `make e2e` only. Not a dependency of `make check` or the CI `check` job. Sign in through the stub, see connect steps from the real assistant list, then the mock tool result flips connected and shows the accomplishment.
+- [x] T09 — Playwright. `frontend` `test:e2e` / `make e2e` only. Not a dependency of `make check` or the CI `check` job. Sign in through the stub, see connect steps from the real assistant list, then the mock tool result flips connected and shows the accomplishment.
 
-- [ ] T10 — `make check`. Lint, types, tests, audit, Trivy, actionlint. Smoke stays out of that gate.
+- [x] T10 — `make check`. Lint, types, tests, audit, Trivy, actionlint. Smoke stays out of that gate.
 
 Manual, not a build step: prod apply, 2-week daily use, clean-client timing table, beta gate (also blocked on 023), the 5-minute clock.
 

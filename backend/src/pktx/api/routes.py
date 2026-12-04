@@ -28,6 +28,7 @@ from pktx.pdf_service import (
 from pktx.resume_sections import LIST_SECTIONS, describe_sections
 from pktx.resume_service import ResumeService
 from pktx.search_service import SearchService
+from pktx.user_service import UserService
 
 _NO_AUTH_USER = UserContext(id="legacy", email=None, display_name=None)
 
@@ -89,6 +90,7 @@ def create_router(
     contact_service: ContactService | None = None,
     comm_service: ContactCommunicationService | None = None,
     link_service: LinkService | None = None,
+    user_service: UserService | None = None,
     get_current_user: Callable | None = None,
 ) -> APIRouter:
     """Create an APIRouter with all endpoints.
@@ -112,6 +114,7 @@ def create_router(
 
     # Current-user dependency: always a UserContext ("legacy" when auth is off).
     _user_dep = _make_user_dep(get_current_user)
+    me = user_service if user_service is not None else UserService(service._conn)
 
     # ------------------------------------------------------------------
     # Public: health check (no auth required)
@@ -125,6 +128,17 @@ def create_router(
             "version": resolve_app_version(),
             "sha": resolve_git_sha(),
         }
+
+    # ------------------------------------------------------------------
+    # Caller
+    # ------------------------------------------------------------------
+
+    @api.get("/api/me")
+    def get_me(
+        current_user: UserContext = Depends(_user_dep),
+    ) -> dict[str, Any]:
+        """The caller only. ``mcp_connected_at`` is null until a tool call lands."""
+        return me.get_me(current_user.id)
 
     # ------------------------------------------------------------------
     # Resume Version Routes

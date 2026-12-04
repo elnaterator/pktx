@@ -25,4 +25,17 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ['e2e/**/*.ts', 'playwright.config.ts', 'vite.e2e.config.ts'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['e2e/**/*.{ts,tsx}'],
+    rules: {
+      // Test double for Clerk. Not part of the app's fast-refresh graph.
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 )
