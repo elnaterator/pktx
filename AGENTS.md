@@ -43,6 +43,10 @@ specs/lite/  # roadmap.md + NNN-*-plan.md (speclite). specs/archive/ = old spec-
 research/    # speclite-roadmap findings
 ```
 
+## Workflow
+
+Autonomous agents: always use speclite in `full-auto` mode (`/speclite-mode full-auto`, then `/speclite-run`). Instructions → [specs/lite/README.md](specs/lite/README.md); project rules → `specs/lite/rules.md`.
+
 ## Hard rules
 
 **BE**
