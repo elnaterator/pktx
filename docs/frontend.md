@@ -39,7 +39,7 @@ Focus: global `:focus-visible` ring. Never `outline: none` on buttons/links.
 
 ## Navigation
 
-Sections defined once in `components/navItems.ts` (`inTabBar` picks phone tabs). `Navigation` = top nav (icons only 641–1180px). `MobileTabBar` = phone bottom bar (≤640px) + "More" bottom sheet (`Modal placement="bottom"`). `main` pads for `--tabbar-h` on phones. `AppFooter` = faint in-flow footer (version, Feedback); `.app-footer` clears tab bar.
+Sections defined once in `components/navItems.ts` (`inTabBar` picks phone tabs). `Navigation` = top nav (icons only 641–1180px). `MobileTabBar` = phone bottom bar (≤640px) + "More" bottom sheet (`Modal placement="bottom"`). On phones, `.app-shell` pads for `--tabbar-h` (plus the safe-area inset) so the in-flow footer — version and Feedback — scrolls clear of that bar. Desktop layout is unchanged.
 
 ## Connect page (030)
 

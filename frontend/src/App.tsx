@@ -48,7 +48,7 @@ function AuthenticatedApp() {
         <main>
           <AppRoutes />
         </main>
-        <AppFooter className="app-footer" showFeedback />
+        <AppFooter showFeedback />
         <MobileTabBar />
       </div>
     </div>
