@@ -7,7 +7,7 @@ issue: 79
 
 ## Overview
 
-Home checklist. Target: signup → first value under 5 min. Value = connected assistant, a resume, an accomplishment. 022 does not depend on 040. 040 stays the later import (export restore included). This item only adds a secondary JSON Resume create through the existing `POST /api/resumes`.
+Home checklist. Target: signup → first value under 5 min. Value = connected assistant, a resume, an accomplishment. 022 does not depend on 040. JSON Resume upload lives here, through the existing `POST /api/resumes`. 040 is only a later pktx export restore (`POST /api/import`).
 
 Checklist on home:
 
@@ -18,6 +18,13 @@ Checklist on home:
 Checks come from server data, so they stay checked across reload and reopen. Dismiss hides the list. Reopen shows it again. "No assistant? Start empty" dismisses and creates nothing. List pages keep their real empty states.
 
 Prod standup, the 2-week soak, and clean-client timing stay manual. Beta invites still wait on the soak and on 023.
+
+## Open questions
+
+Proposals already in this build. Pending Nathan's OK. Cut them if he says no.
+
+- [ ] Persistent checklist — _proposed: checks follow server data, so a step stays checked across reload and reopen. Dismiss hides the list. Home can reopen it. "No assistant? Start empty" is that same dismiss and creates nothing._
+- [ ] Resume payoff — _proposed: after the first resume lands, the step links to the rendered resume and the existing PDF download._
 
 ## Acceptance criteria
 
