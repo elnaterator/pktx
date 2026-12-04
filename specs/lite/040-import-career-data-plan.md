@@ -8,7 +8,7 @@ issue: n/a
 Branch: `feat/040-import-career-data` (cut from `main`)
 Guided walk that calls this import: [022-beta-readiness-plan.md](022-beta-readiness-plan.md) on `feat/022-79-beta-readiness`
 
-No standalone GitHub issue. The combined first-run is tracked on issue #79 (roadmap 022). This file stays its own plan because speclite is one plan per roadmap id. 022 depends on this import. Its branch is also cut from `main`, and its PR targets `main`, so each diff stays one item. Build this item before the walk.
+No standalone GitHub issue. The combined first-run is tracked on [issue #79](https://github.com/elnaterator/pktx/issues/79) (roadmap 022). This file stays its own plan because speclite is one plan per roadmap id. 022 depends on this import. Its branch is also cut from `main`, and its PR targets `main`, so each diff stays one item. Build this item before the walk.
 
 ## Overview
 
