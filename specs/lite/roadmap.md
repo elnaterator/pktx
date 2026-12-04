@@ -183,7 +183,7 @@ Stand up the prod environment (`infra/prod`) and use the app daily for 2 weeks b
 
 
 ## 040 Import career data: JSON Resume and pktx export - PLANNED
-Let a new or returning user load existing career data instead of typing it all in. On empty resume/home states, upload or paste a JSON Resume to create the first version (create and `PUT /api/resumes/{id}/data` already accept a document; the UI today is only "New Version" with a label, and JSON paste lives only on an existing version). Also import a previous `GET /api/export` file so a pktx export can be restored (resumes, applications, accomplishments, notes, contacts, links). Validate ownership and schema. PDF and LinkedIn parsing are out of scope. Build this together with 022 as one guided first-run: import or paste a resume, then connect an assistant, with the goal of signup-to-first-accomplishment under 5 minutes.
+Optional later item. Not part of first-run and not a dependency of 022. Most people will not have a JSON Resume; the assistant creates their first resume and accomplishments (022). This is for someone who already has a JSON Resume file or a pktx export. On demand, from the resume page and the account menu, not from the home walk: upload or paste a JSON Resume to create a version (create and `PUT /api/resumes/{id}/data` already accept a document; the UI today is only "New Version" with a label, and JSON paste lives only on an existing version), and `POST /api/import` restores a previous `GET /api/export` (resumes, applications, accomplishments, notes, contacts, communications, links). Validate ownership and schema. PDF, LinkedIn, and free-text parsing stay out.
 Notes: specs/lite/040-import-career-data-plan.md
 
 
