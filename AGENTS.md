@@ -47,6 +47,13 @@ research/    # speclite-roadmap findings
 
 Autonomous agents: always use speclite in `full-auto` mode (`/speclite-mode full-auto`, then `/speclite-run`). Instructions → [specs/lite/README.md](specs/lite/README.md); project rules → `specs/lite/rules.md`.
 
+`rules.md` says "caveman ultra". No caveman skill installed → don't install it, mimic:
+- Drop articles, filler, pleasantries, hedging. Fragments OK. Abbrev OK (BE/FE/DB/cfg/fn/req/res).
+- Arrows for causality (`X → Y`). One word when one word enough.
+- Keep exact: tech terms, identifiers, paths, cmds, error text, numbers.
+- Applies to chat/status/plans/research prose only. Code, commits, PR titles+bodies, user-facing docs → normal English.
+- Drop style for security warnings + irreversible-action confirms; clarity first.
+
 ## Hard rules
 
 **BE**
