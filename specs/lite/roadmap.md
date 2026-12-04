@@ -13,6 +13,8 @@ Status is encoded in the title suffix:
 | ` - BUILT` | code complete, ready to commit |
 | ` - SHIPPED` | committed, pushed, PR open |
 
+Product direction: a public product for job seekers. The differentiator is that pktx manages the context (accomplishments, communications) around jobs so assistants can tailor resumes, cover letters, communications, and interview prep. The core loop is capture fills the vault, which makes tailoring better, which gives people a reason to keep capturing.
+
 
 ## 000 Update home page with latest info - SHIPPED
 Home page "Your career data, organized." shows on 2 lines, make it 1.  Show resumes, applications, accomplishments, missing notes and contacts.
@@ -177,23 +179,32 @@ Add error tracking (Sentry free tier or similar) for backend and frontend, wired
 
 
 ## 022 Deploy prod and self-host daily (beta readiness)
-Stand up the prod environment (`infra/prod`) and use the app daily for 2 weeks before inviting beta users. Fix all friction found: first-run experience with empty states, signup-to-first-accomplishment under 5 minutes, MCP connect flow verified on a machine other than the dev box. Beta invite gated on this soak period completing without broken flows.
-
-
-## 023 Trust basics for public launch: privacy policy, ToS, account deletion
-Add privacy policy and terms of service pages. Implement full account deletion (user-initiated, via Clerk webhook cascade to all owned resources). Set an AWS budget alarm to cap surprise costs from a free public service. Required before opening signup beyond friends and family.
-
-
-## 024 Donations via simple payment link
-Add a GitHub Sponsors or Buy Me a Coffee link in the app footer. Explicitly no billing system, subscriptions, or tiers — a payment link only. Revisit with real billing (Stripe) only if donations become meaningful revenue.
+Stand up the prod environment (`infra/prod`) and use the app daily for 2 weeks before inviting beta users. Fix all friction found. Combine the first-run / empty-state work with 040 into one guided first-run: import or paste a resume, then connect an assistant, with signup-to-first-accomplishment under 5 minutes. Verify the MCP connect flow on clean machines and clients (Claude Desktop, Claude web, ChatGPT, Cursor, VS Code) and record time to first successful tool call. Add a thin Playwright smoke test covering sign-in, connect, and first accomplishment (not a full 012 suite; Storybook stays deferred). Beta invite gated on this soak period completing without broken flows, and on 023 trust basics.
 
 
 ## 040 Import career data: JSON Resume and pktx export
-Let a new or returning user load existing career data instead of typing it all in. On empty resume/home states, upload or paste a JSON Resume to create the first version (create and `PUT /api/resumes/{id}/data` already accept a document; the UI today is only "New Version" with a label, and JSON paste lives only on an existing version). Also import a previous `GET /api/export` file so a pktx export can be restored (resumes, applications, accomplishments, notes, contacts, links). Validate ownership and schema. PDF and LinkedIn parsing are out of scope. Complements 022's first-run goal; do not fold this into 022.
+Let a new or returning user load existing career data instead of typing it all in. On empty resume/home states, upload or paste a JSON Resume to create the first version (create and `PUT /api/resumes/{id}/data` already accept a document; the UI today is only "New Version" with a label, and JSON paste lives only on an existing version). Also import a previous `GET /api/export` file so a pktx export can be restored (resumes, applications, accomplishments, notes, contacts, links). Validate ownership and schema. PDF and LinkedIn parsing are out of scope. Build this together with 022 as one guided first-run: import or paste a resume, then connect an assistant, with the goal of signup-to-first-accomplishment under 5 minutes.
 
 
 ## 041 MCP workflows: instructions, search, and tailor-for-application
-The connect flow (030) is shipped, but MCP tools are almost all CRUD and the server has no `instructions`, so assistants have to invent the "tailor a resume / draft a cover letter / prep for an interview" loop. Add FastMCP `instructions=` describing those workflows. Expose `GET /api/search` as an MCP tool (today only per-resource `q` and `search_communications` exist; `list_resumes` has no `q`). Add a first-class "tailor for this job": copy a source resume (not only the default), link it to the application, and optionally pull in linked or tagged STAR highlights — plus a matching button on the application page. No in-app LLM; assistants are the AI. MCP PDF export stays a follow-up from 036/037.
+The connect flow (030) is shipped, but MCP tools are almost all CRUD and the server has no `instructions`, so assistants have to invent the "tailor a resume / draft a cover letter / prep for an interview" loop. Implement in this order: (1) FastMCP `instructions=` describing those workflows, (2) expose `GET /api/search` as an MCP tool (today only per-resource `q` and `search_communications` exist; `list_resumes` has no `q`), (3) a first-class "tailor for this job": copy a source resume (not only the default), link it to the application, and optionally pull in linked or tagged STAR highlights — plus a matching button on the application page. Guided, in-the-loop tailoring in the user's voice is 043. No in-app LLM; assistants are the AI. MCP PDF export stays a follow-up from 036/037.
+
+
+## 023 Trust basics for public launch: privacy policy, ToS, account deletion
+Add privacy policy and terms of service pages. Implement full account deletion (user-initiated, via Clerk webhook cascade to all owned resources). Set an AWS budget alarm to cap surprise costs from a free public service. Required before any beta invites.
+
+
+## 043 Guided tailoring with voice profile
+Store a user voice and preferences profile in pktx: tone, phrases to avoid, length preferences, and 1–2 writing samples the user is proud of. Add an MCP prompt for tailoring a resume, cover letter, or other communication that: reads the job post and the vault; asks the user 3–5 steering questions (why this company, which wins to lead with, what to avoid); presents an outline for approval before drafting; and writes in the user's voice from the profile and samples. Motivation: a real tailoring test produced generic text that did not sound like the user and did not ask enough or keep the user in the loop. Complements 041 (instructions, search, and the tailor-for-application mechanics); 043 is the guided, in-the-loop experience on top.
+
+
+## 044 Accomplishment capture from rough notes
+Add an MCP `capture` prompt plus a `bulk_create_accomplishments` tool. The user pastes rough notes, a brag doc, or a week of Slack highlights; the assistant extracts STAR-shaped drafts, asks one or two follow-up questions where something is vague (especially "what was the measurable result?"), and the user approves the batch before it saves. Dedupe or update against existing accomplishments so it can be run weekly without creating duplicates. Optional later: a "last captured N weeks ago" nudge on the home page (a weekly habit is enough for now). Related to 040 (import of existing career data); this is the ongoing capture loop that keeps the vault current.
+
+
+## 045 Explore an MCP app that renders vault UI in the chat client
+Explore building an MCP app that renders pktx vault UI elements (resume preview, accomplishment list, and the guided first-run flow) directly inside the user's chat client (Claude, ChatGPT, etc.), so they can view and update career data without leaving the conversation. This is a next-chapter exploration, not a replacement for current priorities (022+040 guided first-run, 041 MCP workflows / tailoring loop, 023 trust basics, 043 guided tailoring, 044 accomplishment capture). Open question: rendering fidelity and interaction depth vary across MCP clients, so start with a prototype of the single most important flow (the guided first-run) before committing further.
+See issue #91.
 
 
 ## 032 Spike: replace OAuth proxy with Clerk native CIMD - DROPPED
@@ -202,6 +213,18 @@ Clerk shipped CIMD GA (2026-09-17). Spike whether we can delete the FastMCP `OAu
 Notes: research/clerk-native-cimd.md
 
 **Dropped (2026-11-02):** Desk check against current Clerk docs fails criteria (1) and (2) on paper: redirect URIs must exactly match (no loopback relaxation documented) and no RFC 8707 `resource` / audience binding is documented. Payoff is deleting a few hundred working, tested lines; cost is losing loopback tolerance, audience binding and the themed consent page. Switching IdP (Auth0, Okta, WorkOS, Stytch, Descope, Keycloak) also rejected: migration cost (frontend SDK, REST auth, `user_id` = Clerk `sub`) outweighs it, and the proxy already keeps MCP auth IdP-agnostic. Re-check if Clerk documents RFC 8707 resource indicators and loopback redirect tolerance.
+
+
+## 042 Due-today view - DEFERRED
+A view of applications or follow-ups that are due today (or otherwise need attention now), so a job seeker can see what to act on without scanning the full list.
+
+**Deferred (2026-12-03):** Hold until beta shows demand for this view. Not part of the first-run, tailoring, or trust-basics work.
+
+
+## 024 Donations via simple payment link - DEFERRED
+Add a GitHub Sponsors or Buy Me a Coffee link in the app footer. Explicitly no billing system, subscriptions, or tiers — a payment link only. Revisit with real billing (Stripe) only if donations become meaningful revenue.
+
+**Deferred (2026-12-03):** No real users yet. Revisit once there is a public or beta user base; a donations link is not useful before then.
 
 
 ## 012 Storybook and playwright for shared components and e2e UI tests - DEFERRED
