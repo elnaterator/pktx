@@ -178,12 +178,14 @@ Releases are tagged `v<semver>` by hand with no scheme, and nothing shows which 
 Add error tracking (Sentry free tier or similar) for backend and frontend, wired to alert the developer on new errors. Add one low-friction in-app feedback channel (footer link to a form or shared chat). Goal: see errors before beta users report them, and make giving feedback effortless.
 
 
-## 022 Deploy prod and self-host daily (beta readiness)
+## 022 Deploy prod and self-host daily (beta readiness) - PLANNED
 Stand up the prod environment (`infra/prod`) and use the app daily for 2 weeks before inviting beta users. Fix all friction found. Combine the first-run / empty-state work with 040 into one guided first-run: import or paste a resume, then connect an assistant, with signup-to-first-accomplishment under 5 minutes. Verify the MCP connect flow on clean machines and clients (Claude Desktop, Claude web, ChatGPT, Cursor, VS Code) and record time to first successful tool call. Add a thin Playwright smoke test covering sign-in, connect, and first accomplishment (not a full 012 suite; Storybook stays deferred). Beta invite gated on this soak period completing without broken flows, and on 023 trust basics.
+Notes: specs/lite/022-beta-readiness-plan.md
 
 
-## 040 Import career data: JSON Resume and pktx export
+## 040 Import career data: JSON Resume and pktx export - PLANNED
 Let a new or returning user load existing career data instead of typing it all in. On empty resume/home states, upload or paste a JSON Resume to create the first version (create and `PUT /api/resumes/{id}/data` already accept a document; the UI today is only "New Version" with a label, and JSON paste lives only on an existing version). Also import a previous `GET /api/export` file so a pktx export can be restored (resumes, applications, accomplishments, notes, contacts, links). Validate ownership and schema. PDF and LinkedIn parsing are out of scope. Build this together with 022 as one guided first-run: import or paste a resume, then connect an assistant, with the goal of signup-to-first-accomplishment under 5 minutes.
+Notes: specs/lite/040-import-career-data-plan.md
 
 
 ## 041 MCP workflows: instructions, search, and tailor-for-application
