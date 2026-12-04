@@ -81,8 +81,10 @@ main {
     padding: var(--space-6);
   }
 
-  /* Last in the signed-in shell: clear the fixed bottom tab bar (MobileTabBar). */
-  .app-footer {
+  /* The fixed tab bar covers the bottom of the viewport. Pad the shell, not
+     the footer: AppFooter's mobile padding shorthand is applied later at the
+     same specificity and would reset a padding-bottom on .app-footer. */
+  .app-shell {
     padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + var(--space-4));
   }
 }
