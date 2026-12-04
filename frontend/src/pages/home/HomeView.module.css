@@ -108,29 +108,37 @@
   margin: 0;
 }
 
-/* Idea scroller */
+/* Idea scroller. One full-width slide per column so a touch or trackpad
+   swipe snaps to the next card; buttons and arrow keys call scrollTo. */
 .ideaScroller {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-4);
   margin-top: var(--space-6);
+  width: 100%;
 }
 
-@keyframes ideaFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+.ideaViewport {
+  width: 100%;
+  max-width: 480px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ideaViewport::-webkit-scrollbar {
+  display: none;
 }
 
 .ideaCard {
-  width: 100%;
-  max-width: 480px;
+  min-width: 0;
   height: 220px;
   display: flex;
   flex-direction: column;
@@ -142,7 +150,8 @@
   border: 1px solid var(--border-primary);
   border-top: 2px solid var(--accent-green);
   text-align: center;
-  animation: ideaFadeIn 700ms ease;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
 }
 
 .ideaIcon {
@@ -163,23 +172,52 @@
   max-width: 36ch;
 }
 
-.ideaDots {
+.ideaControls {
   display: flex;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-2);
 }
 
+.ideaControls .ideaNav {
+  padding: var(--space-3);
+}
+
+.ideaDots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
 .ideaDot {
-  width: 7px;
-  height: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
   border: none;
-  border-radius: 50%;
-  background-color: var(--text-muted);
+  border-radius: var(--radius-pill);
+  background: none;
   cursor: pointer;
 }
 
-.ideaDotActive {
+.ideaDot::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--text-muted);
+}
+
+.ideaDotActive::after {
   background-color: var(--accent-green);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ideaViewport {
+    scroll-behavior: auto;
+  }
 }
 
 /* Stats */

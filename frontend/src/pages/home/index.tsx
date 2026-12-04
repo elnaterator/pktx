@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
 import { Link } from 'react-router'
 import { useUser } from '@clerk/clerk-react'
-import { Briefcase, FileText, Trophy, StickyNote, Users, Bot } from 'lucide-react'
+import { Briefcase, ChevronLeft, ChevronRight, FileText, Trophy, StickyNote, Users, Bot } from 'lucide-react'
 import { ICON_SIZE } from '../../theme'
 import {
   useAccomplishmentList,
@@ -12,6 +12,7 @@ import {
   useResumeList,
   useAllTags,
 } from '../../hooks/queries'
+import { IconButton } from '../../components/IconButton'
 import { SearchBar } from '../../components/SearchBar'
 import type { SearchResult } from '../../types'
 import { useDebouncedSearch } from '../../hooks/useDebouncedSearch'
@@ -119,36 +120,172 @@ const IDEAS = [
 
 const IDEA_INTERVAL_MS = 7000
 
-function IdeaScroller() {
-  const [index, setIndex] = useState(0)
+function ideaIndex(next: number): number {
+  return ((next % IDEAS.length) + IDEAS.length) % IDEAS.length
+}
 
-  useEffect(() => {
-    const id = setInterval(() => {
-      setIndex((i) => (i + 1) % IDEAS.length)
-    }, IDEA_INTERVAL_MS)
-    return () => clearInterval(id)
+function prefersReducedMotion(): boolean {
+  return window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false
+}
+
+function IdeaScroller() {
+  const viewportRef = useRef<HTMLDivElement>(null)
+  const indexRef = useRef(0)
+  // While a button or auto-advance is scrolling, ignore in-between scroll
+  // positions so the dots don't snap back to the slide we're leaving.
+  const scrollTarget = useRef<number | null>(null)
+  const [index, setIndex] = useState(0)
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [pressed, setPressed] = useState(false)
+  const paused = hovered || focused || pressed
+
+  const show = useCallback((next: number) => {
+    const i = ideaIndex(next)
+    indexRef.current = i
+    setIndex(i)
+    const el = viewportRef.current
+    if (!el || el.clientWidth === 0) return
+    scrollTarget.current = i
+    el.scrollTo({
+      left: i * el.clientWidth,
+      behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+    })
+    window.setTimeout(() => {
+      if (scrollTarget.current === i) scrollTarget.current = null
+    }, 700)
   }, [])
 
-  const { icon: Icon, title, body } = IDEAS[index]
+  // Touch and trackpad move the scrollport directly. A fling can keep
+  // scrolling after the last scroll event, so settle on scrollend too.
+  useEffect(() => {
+    const el = viewportRef.current
+    if (!el) return
+
+    const apply = () => {
+      if (el.clientWidth === 0) return
+      const i = Math.min(IDEAS.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth)))
+      if (scrollTarget.current !== null) {
+        if (Math.abs(el.scrollLeft - scrollTarget.current * el.clientWidth) <= 2) scrollTarget.current = null
+        return
+      }
+      if (i !== indexRef.current) {
+        indexRef.current = i
+        setIndex(i)
+      }
+    }
+
+    let timer = 0
+    const onScroll = () => {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(apply, 80)
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    el.addEventListener('scrollend', apply)
+    return () => {
+      el.removeEventListener('scroll', onScroll)
+      el.removeEventListener('scrollend', apply)
+      window.clearTimeout(timer)
+    }
+  }, [])
+
+  useEffect(() => {
+    const el = viewportRef.current
+    if (!el) return
+    const onResize = () => {
+      if (el.clientWidth === 0) return
+      el.scrollTo({ left: indexRef.current * el.clientWidth, behavior: 'auto' })
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+
+  useEffect(() => {
+    if (paused || prefersReducedMotion()) return
+    const id = window.setInterval(() => show(indexRef.current + 1), IDEA_INTERVAL_MS)
+    return () => window.clearInterval(id)
+  }, [paused, index, show])
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      show(indexRef.current + 1)
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      show(indexRef.current - 1)
+    }
+  }
+
+  const onBlur = (e: FocusEvent<HTMLDivElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocused(false)
+  }
 
   return (
-    <div className={styles.ideaScroller}>
-      <div className={styles.ideaCard} key={index}>
-        <Icon size={ICON_SIZE['2xl']} className={styles.ideaIcon} />
-        <span className={styles.ideaTitle}>{title}</span>
-        <p className={styles.ideaBody}>{body}</p>
+    <div
+      className={styles.ideaScroller}
+      onKeyDown={onKeyDown}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={onBlur}
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+    >
+      <div
+        ref={viewportRef}
+        className={styles.ideaViewport}
+        role="region"
+        aria-roledescription="carousel"
+        aria-label="Ideas"
+        tabIndex={0}
+      >
+        {IDEAS.map((idea, i) => {
+          const Icon = idea.icon
+          return (
+            <div
+              key={idea.title}
+              className={styles.ideaCard}
+              role="group"
+              aria-roledescription="slide"
+              aria-label={`${i + 1} of ${IDEAS.length}`}
+              aria-hidden={i === index ? undefined : true}
+            >
+              <Icon size={ICON_SIZE['2xl']} className={styles.ideaIcon} />
+              <span className={styles.ideaTitle}>{idea.title}</span>
+              <p className={styles.ideaBody}>{idea.body}</p>
+            </div>
+          )
+        })}
       </div>
-      <div className={styles.ideaDots}>
-        {IDEAS.map((idea, i) => (
-          <button
-            key={idea.title}
-            type="button"
-            className={`${styles.ideaDot}${i === index ? ` ${styles.ideaDotActive}` : ''}`}
-            aria-label={`Show idea ${i + 1}: ${idea.title}`}
-            aria-current={i === index}
-            onClick={() => setIndex(i)}
-          />
-        ))}
+      <div className={styles.ideaControls}>
+        <IconButton
+          className={styles.ideaNav}
+          icon={ChevronLeft}
+          iconSize={ICON_SIZE.lg}
+          label="Previous idea"
+          onClick={() => show(index - 1)}
+        />
+        <div className={styles.ideaDots}>
+          {IDEAS.map((idea, i) => (
+            <button
+              key={idea.title}
+              type="button"
+              className={`${styles.ideaDot}${i === index ? ` ${styles.ideaDotActive}` : ''}`}
+              aria-label={`Show idea ${i + 1}: ${idea.title}`}
+              aria-current={i === index ? 'true' : undefined}
+              onClick={() => show(i)}
+            />
+          ))}
+        </div>
+        <IconButton
+          className={styles.ideaNav}
+          icon={ChevronRight}
+          iconSize={ICON_SIZE.lg}
+          label="Next idea"
+          onClick={() => show(index + 1)}
+        />
       </div>
     </div>
   )
