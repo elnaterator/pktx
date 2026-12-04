@@ -3,7 +3,7 @@ roadmap_id: "022"
 issue: 79
 ---
 
-# 022 Deploy prod and self-host daily (beta readiness)
+# Plan: 022 Deploy prod and self-host daily (beta readiness)
 
 ## Overview
 
@@ -25,8 +25,8 @@ Prod soak stays. First-run changes. Most users have no JSON Resume. Value comes 
 
 ## Open questions
 
-- What counts as connected — _proposed: first successful authenticated MCP tool call. `tools/list` and OAuth consent do not count. Stamp stays null until a tool runs._
-- What "No assistant? Start empty" creates — _proposed: nothing. It dismisses the walk. Empty resume list and empty accomplishment list offer the existing create actions. No blank resume auto-inserted._
+- [ ] What counts as connected — _proposed: first successful authenticated MCP tool call. `tools/list` and OAuth consent do not count. Stamp stays null until a tool runs._
+- [ ] What "No assistant? Start empty" creates — _proposed: nothing. It dismisses the walk. Empty resume list and empty accomplishment list offer the existing create actions. No blank resume auto-inserted._
 
 ## Design
 
@@ -64,7 +64,7 @@ home, empty account
 
 1. **T01 — First resume becomes default.** In `create_resume`, when the user has no default, the new row is the default. Same for the MCP tool, because it calls the service. Test: first create, `get_resume()` with no id returns it. Second create does not replace the default. Owner scoped. No 040.
 
-2. **T02 — Connected stamp.** Expand migration: `users.mcp_connected_at TIMESTAMP NULL`. In `UserContextToolMiddleware`, after the tool returns success, set the column once for that `sub`. Failed tool calls do not stamp. `GET /api/me` returns the caller's id and timestamp. Register the route in `test_route_scoping.py` (own row only). Test: tool call sets it; second call leaves the timestamp; another user gets 404/empty own row, never this user's timestamp. stdio `PKTX_USER_ID` counts as a call for that user. Do not read `oauth_kv` for this.
+2. **T02 — Connected stamp.** Expand migration: `users.mcp_connected_at TIMESTAMP NULL`. In `UserContextToolMiddleware`, after the tool returns success, set the column once for that `sub` with its own `UPDATE ... WHERE mcp_connected_at IS NULL`. Do not reuse `upsert_user` for the stamp. That function writes `email` and `display_name` to whatever it is passed, and the MCP path passes `None`. Failed tool calls do not stamp. `GET /api/me` returns the caller's id and timestamp. Register the route in `test_route_scoping.py` (own row only). Test: tool call sets it; second call leaves the timestamp; email and display_name stay as the REST sign-in left them; another user never sees this user's timestamp. stdio `PKTX_USER_ID` counts as a call for that user. Do not read `oauth_kv` for this.
 
 3. **T03 — Short server instructions.** Set `instructions=` on the `FastMCP` in `_build_mcp`. Text covers only: structure a pasted resume into JSON Resume and `create_resume`; edit with `update_resume_basics` / entry tools; log wins with `create_accomplishment` (title required, one call each). No tailor, no search, no bulk. 041 extends this string later. Test: initialize (or the tool listing the server exposes) includes the text.
 
