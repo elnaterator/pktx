@@ -11,7 +11,7 @@ Home checklist. Target: signup → first value under 5 min. Value = connected as
 
 Checklist on home:
 
-1. Connect an assistant. Per-client steps from `ConnectContent` / `connectAssistants.ts`. Live check flips to connected on the first successful authenticated MCP tool call.
+1. Connect an assistant. The step points at the header Connect AI button. Per-client steps stay on `/connect` (`ConnectContent` / `connectAssistants.ts`). Live check flips to connected on the first successful authenticated MCP tool call.
 2. Add a resume. Primary: copyable prompt (paste or attach any format, assistant maps it). Secondary: upload or paste a JSON Resume. First resume checks the step and links to the rendered resume and its PDF.
 3. More prompts. Interview the current role and log 3 accomplishments. Log what shipped this week. Track a job posting as an application (`create_application`). First accomplishment checks the step.
 
@@ -30,7 +30,7 @@ Proposals already in this build. Pending Nathan's OK. Cut them if he says no.
 
 - [ ] Prod (`infra/prod`) live. Owner uses it daily 2 weeks. Friction fixed or filed before beta invites. Manual. Not a build step.
 - [x] Signed-in home shows the checklist until the user dismisses it. Dismiss stays dismissed in this browser. A control on home reopens it. Reopen shows the same checks (they follow server data, not a one-shot flag).
-- [x] Step 1 is connect. Per-client steps come from `ConnectContent` / `connectAssistants.ts` (Claude, ChatGPT / Codex, Cursor, VS Code, and the rest that file already lists). No second copy of those steps.
+- [x] Step 1 is connect. It points at the header Connect AI button and links to `/connect`. Per-client steps stay in `ConnectContent` / `connectAssistants.ts` (Claude, ChatGPT / Codex, Cursor, VS Code, and the rest that file already lists). No second copy of those steps on home.
 - [x] Connect step shows waiting until `users.mcp_connected_at` is set, then reads connected. Copying the URL or finishing OAuth consent alone does not flip it. Only the first successful authenticated MCP tool call does. `tools/list` does not.
 - [x] `mcp_connected_at` is a nullable timestamp. Stamped by its own `UPDATE ... WHERE mcp_connected_at IS NULL`. Never written by `upsert_user`. `GET /api/me` returns `{id, mcp_connected_at}` for the caller only. A query user id does not switch rows.
 - [x] Step 2 primary path is one copyable prompt: paste or attach a resume in any format and have the assistant call `create_resume`. Secondary path uploads a file or pastes JSON and creates the resume through the existing `POST /api/resumes` (`{label, data}`). No new import endpoint. No pktx export restore.
@@ -52,7 +52,7 @@ home
   |
   +-- checklist (hidden only when dismissed)
         |
-        1 connect     ConnectContent + GET /api/me
+        1 connect     header Connect AI + /connect + GET /api/me
         |             mcp_connected_at set --> checked
         2 add resume  copy prompt (primary)
         |             upload/paste JSON --> POST /api/resumes (secondary)
@@ -96,7 +96,7 @@ Stamp runs only after a tool call returns without raising. Failed tool → no st
 
 - [x] T04 — Checklist shell. Home shows `FirstRun` until `pktx.firstRun.dismissed`. Hide and Show setup checklist share that flag. Steps stay checked from live data when reopened.
 
-- [x] T05 — Connect step. Render `ConnectContent` inside step 1. No assistant strings added in JSX. Poll `GET /api/me` while the step is open. Non-null `mcp_connected_at` → connected.
+- [x] T05 — Connect step. Point at the header Connect AI button and link to `/connect`. No assistant strings added in JSX, and no second `ConnectContent` on home. One step open at a time. Chip collapses the panel. Poll only the open unfinished step. Non-null `mcp_connected_at` → connected.
 
 - [x] T06 — Resume step. Primary prompt in `firstRunPrompts.ts` with `CopyButton`. Secondary control: file or paste → existing `createResume(label, data)`. On a resume: check, link `/resumes/{id}`, existing `PdfDownload`.
 

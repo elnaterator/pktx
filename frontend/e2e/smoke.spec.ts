@@ -40,8 +40,15 @@ test('sign in, connect, then the first accomplishment', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Sign in to get started' }).click()
   await expect(page.getByText(/welcome back, ada/i)).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Get set up' })).toBeVisible()
-  await expect(page.getByRole('radio', { name: 'Claude' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Setup 0 of 3' })).toHaveAttribute(
+    'aria-expanded',
+    'true',
+  )
+  await expect(page.getByRole('link', { name: 'Open Connect' })).toHaveAttribute('href', '/connect')
+  await expect(page.getByRole('status')).toHaveText('Waiting for the first tool call')
+  await page.getByRole('button', { name: 'Setup 0 of 3' }).click()
+  await expect(page.getByRole('link', { name: 'Open Connect' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Setup 0 of 3' }).click()
   await expect(page.getByRole('status')).toHaveText('Waiting for the first tool call')
 
   // Seeded tool path: the assistant's first successful call has landed.
@@ -58,6 +65,7 @@ test('sign in, connect, then the first accomplishment', async ({ page }) => {
   ]
 
   await expect(page.getByRole('status')).toHaveText('Connected', { timeout: 8_000 })
+  await page.getByRole('button', { name: /try a few prompts/i }).click()
   await expect(page.getByRole('link', { name: 'Shipped the beta checklist' })).toHaveAttribute(
     'href',
     '/accomplishments/7',

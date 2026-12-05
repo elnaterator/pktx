@@ -9,16 +9,7 @@
 
 .header {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.title {
-  margin: 0;
-  font-size: var(--heading-panel);
-  font-weight: var(--font-weight-semibold);
-  line-height: var(--leading-tight);
+  align-items: center;
 }
 
 .steps {
@@ -36,13 +27,19 @@
   gap: var(--space-4);
 }
 
-.stepTitle {
+.row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
-  margin: 0;
-  font-size: var(--font-size-6);
-  font-weight: var(--font-weight-semibold);
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  padding-left: var(--space-2);
 }
 
 .checkOn,

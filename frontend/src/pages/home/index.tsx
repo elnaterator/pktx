@@ -344,6 +344,7 @@ export default function HomeView() {
 
   return (
     <div className={styles.container}>
+      <FirstRun />
       <div className={styles.statsGrid}>
         {/* Not one big link: the card holds a second link ("N active"). The
             main link stretches over the card; the sub-link sits above it. */}
@@ -379,8 +380,6 @@ export default function HomeView() {
           <span className={styles.statValue}>{stats === null ? '—' : stats.contacts}</span>
         </Link>
       </div>
-
-      <FirstRun />
 
       <div className={styles.globalSearch}>
         <SearchBar

@@ -61,11 +61,25 @@ describe('Home checklist', () => {
     mockLists()
   })
 
-  it('shows connect steps and waits for the first tool call', async () => {
+  it('points at Connect AI and keeps later steps closed', async () => {
     renderHome()
-    expect(await screen.findByRole('heading', { name: /get set up/i })).toBeInTheDocument()
-    expect(screen.getByRole('radio', { name: 'Claude' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Setup 0 of 3' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
+    expect(screen.getByRole('link', { name: 'Open Connect' })).toHaveAttribute('href', '/connect')
+    expect(screen.getByText(/connect ai is in the header/i)).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('Waiting for the first tool call')
+    expect(screen.queryByRole('radio', { name: 'Claude' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/interview me about my current role and log 3 accomplishments/i),
+    ).not.toBeInTheDocument()
+  })
+
+  it('opens the prompt step on its own row', async () => {
+    const user = userEvent.setup()
+    renderHome()
+    await user.click(await screen.findByRole('button', { name: /try a few prompts/i }))
     expect(screen.getByText(/interview me about my current role and log 3 accomplishments/i)).toBeInTheDocument()
     expect(screen.getByText(/log what i shipped this week/i)).toBeInTheDocument()
     expect(screen.getByText(/here's a job posting, track it as an application/i)).toBeInTheDocument()
@@ -82,28 +96,29 @@ describe('Home checklist', () => {
 
     expect(await screen.findByText('Connected')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open resume' })).toHaveAttribute('href', '/resumes/4')
-    expect(screen.getByRole('button', { name: /download pdf/i })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Shipped onboarding' })).toHaveAttribute(
       'href',
       '/accomplishments/9',
     )
+    await userEvent.setup().click(screen.getByRole('button', { name: /add a resume/i }))
+    expect(screen.getByRole('button', { name: /download pdf/i })).toBeInTheDocument()
   })
 
-  it('keeps the checklist dismissed, and reopening shows the same checks', async () => {
+  it('keeps the checklist collapsed, and reopening shows the same checks', async () => {
     const user = userEvent.setup()
     vi.mocked(api.getMe).mockResolvedValue({
       id: 'user_ada',
       mcp_connected_at: '2026-12-04T00:00:00',
     })
     const { unmount } = renderHome()
-    await user.click(await screen.findByRole('button', { name: 'Hide checklist' }))
-    expect(screen.queryByRole('heading', { name: /get set up/i })).not.toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: 'Setup 1 of 3' }))
+    expect(screen.queryByRole('link', { name: 'Open Connect' })).not.toBeInTheDocument()
     unmount()
 
     renderHome()
-    expect(await screen.findByRole('button', { name: 'Show setup checklist' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Show setup checklist' }))
-    expect(screen.getByRole('heading', { name: /get set up/i })).toBeInTheDocument()
+    const chip = await screen.findByRole('button', { name: 'Setup 1 of 3' })
+    expect(chip).toHaveAttribute('aria-expanded', 'false')
+    await user.click(chip)
     expect(screen.getByRole('status')).toHaveTextContent('Connected')
   })
 
@@ -111,7 +126,8 @@ describe('Home checklist', () => {
     const user = userEvent.setup()
     renderHome()
     await user.click(await screen.findByRole('button', { name: 'No assistant? Start empty' }))
-    expect(screen.queryByRole('heading', { name: /get set up/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open Connect' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show setup' })).toHaveAttribute('aria-expanded', 'false')
     expect(api.createResume).not.toHaveBeenCalled()
     expect(api.createAccomplishment).not.toHaveBeenCalled()
   })
@@ -119,7 +135,8 @@ describe('Home checklist', () => {
   it('creates a resume from pasted JSON', async () => {
     const user = userEvent.setup()
     renderHome()
-    await user.click(await screen.findByRole('button', { name: 'Upload or paste a JSON Resume' }))
+    await user.click(await screen.findByRole('button', { name: /add a resume/i }))
+    await user.click(screen.getByRole('button', { name: 'Upload or paste a JSON Resume' }))
     fireEvent.change(screen.getByLabelText('Or paste JSON'), {
       target: { value: '{"basics":{"name":"Ada Lovelace"}}' },
     })
@@ -132,7 +149,8 @@ describe('Home checklist', () => {
   it('rejects JSON that is not an object', async () => {
     const user = userEvent.setup()
     renderHome()
-    await user.click(await screen.findByRole('button', { name: 'Upload or paste a JSON Resume' }))
+    await user.click(await screen.findByRole('button', { name: /add a resume/i }))
+    await user.click(screen.getByRole('button', { name: 'Upload or paste a JSON Resume' }))
     fireEvent.change(screen.getByLabelText('Or paste JSON'), {
       target: { value: '[1, 2]' },
     })
