@@ -686,3 +686,30 @@ class TestUserContextToolMiddleware:
 
         assert upsert.call_count == 2
         conn.rollback.assert_called_once()
+
+    async def test_success_stamps_failure_does_not(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from pktx.auth import UserContextToolMiddleware
+
+        conn = MagicMock()
+        mw: Any = UserContextToolMiddleware(conn)
+        tok = SimpleNamespace(claims={"sub": "user_a"})
+
+        async def _ok(ctx: Any) -> str:
+            return "ok"
+
+        async def _bad(ctx: Any) -> str:
+            raise RuntimeError("tool failed")
+
+        with (
+            patch("pktx.auth.get_access_token", return_value=tok),
+            patch("pktx.auth.upsert_user"),
+            patch("pktx.auth.mark_mcp_connected", return_value=1) as mark,
+        ):
+            assert await mw.on_call_tool(MagicMock(), _ok) == "ok"
+            mark.assert_called_once_with(conn, "user_a")
+            with pytest.raises(RuntimeError, match="tool failed"):
+                await mw.on_call_tool(MagicMock(), _bad)
+            mark.assert_called_once()

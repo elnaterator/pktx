@@ -110,6 +110,36 @@ def upsert_user(
     )
 
 
+def mark_mcp_connected(conn: DBConnection, user_id: str) -> int:
+    """Stamp the first successful MCP tool call. No-op once set.
+
+    Own UPDATE. Does not write ``email`` or ``display_name``, and
+    ``upsert_user`` does not write this column. The caller commits with
+    the tool transaction; this function does not commit. Returns the
+    number of rows updated (1 the first time, 0 after).
+    """
+    cur = conn.execute(
+        """
+        UPDATE users
+        SET mcp_connected_at = CURRENT_TIMESTAMP
+        WHERE id = %s AND mcp_connected_at IS NULL
+        """,
+        (user_id,),
+    )
+    return int(cur.rowcount)
+
+
+def load_user(conn: DBConnection, user_id: str) -> dict[str, Any] | None:
+    """The caller's id and MCP connect stamp, or None if the row is missing."""
+    row = conn.execute(
+        "SELECT id, mcp_connected_at FROM users WHERE id = %s",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {"id": row["id"], "mcp_connected_at": row["mcp_connected_at"]}
+
+
 def delete_user(conn: DBConnection, user_id: str) -> None:
     """Hard-delete a user and all their owned data (cascade via FK)."""
     conn.execute("DELETE FROM users WHERE id = %s", (user_id,))

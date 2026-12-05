@@ -53,7 +53,7 @@ from pktx.config import (
     resolve_sentry_frontend_dsn,
 )
 from pktx.contact_service import ContactService
-from pktx.database import init_pool
+from pktx.database import init_pool, mark_mcp_connected
 from pktx.db import (
     ConnHolder,
     DBConnection,
@@ -74,8 +74,18 @@ from pktx.tools.contact_tools import register_contact_tools
 from pktx.tools.link_tools import register_link_tools
 from pktx.tools.note_tools import register_note_tools
 from pktx.tools.resume_tools import register_resume_tools
+from pktx.user_service import UserService
 
 logger = logging.getLogger("pktx")
+
+# Short enough that 041 can extend it. No tailor, search, or bulk capture.
+MCP_INSTRUCTIONS = (
+    "pktx stores the user's career data. "
+    "When the user pastes or attaches a resume in any format, map it to a JSON Resume "
+    "document and call create_resume. The first resume becomes the default. "
+    "Log each win with its own create_accomplishment call; title is required. "
+    "Track a job posting with create_application."
+)
 
 # Placeholders in frontend/index.html, filled from runtime config at startup.
 CLERK_KEY_PLACEHOLDER = "%PKTX_CLERK_PUBLISHABLE_KEY%"
@@ -299,11 +309,25 @@ class DBSessionToolMiddleware(Middleware):
     scope for rollback. With no scope active (stdio transport) this middleware
     owns one per tool call: install a holder, run the tool, commit or roll back,
     return the connection. ``user_id`` (stdio only) is set as the current user
-    for every call.
+    for every call, and a successful call stamps ``mcp_connected_at``.
     """
 
-    def __init__(self, user_id: str | None = None) -> None:
+    def __init__(
+        self, user_id: str | None = None, conn: DBConnection | None = None
+    ) -> None:
         self._user_id = user_id
+        self._conn = conn
+
+    async def _stamp_stdio(self) -> None:
+        """First successful stdio tool call. HTTP stamps in UserContext instead."""
+        if self._user_id is None or self._conn is None:
+            return
+        try:
+            await anyio.to_thread.run_sync(
+                mark_mcp_connected, self._conn, self._user_id
+            )
+        except Exception:
+            logger.warning("mark_mcp_connected failed", exc_info=True)
 
     async def on_call_tool(self, context, call_next):  # type: ignore[override]
         user_token = None
@@ -327,6 +351,7 @@ class DBSessionToolMiddleware(Middleware):
                 await _release(holder, commit=False)
                 raise
             else:
+                await self._stamp_stdio()
                 await _release(holder, commit=True)
                 return result
             finally:
@@ -423,6 +448,7 @@ def _build_mcp(
         "pktx",
         # serverInfo.version in the initialize result: the deployed release.
         version=resolve_app_version(),
+        instructions=MCP_INSTRUCTIONS,
         auth=mcp_auth,
         # Shown on the OAuth consent screen and to clients that render server icons.
         icons=[Icon(src=ICON_DATA_URI, mimeType="image/svg+xml")],
@@ -437,7 +463,7 @@ def _build_mcp(
     register_link_tools(m, _get_link_service)
 
     # Outermost: owns (stdio) or watches (HTTP) the DB session for each call.
-    m.add_middleware(DBSessionToolMiddleware(user_id=stdio_user_id))
+    m.add_middleware(DBSessionToolMiddleware(user_id=stdio_user_id, conn=conn))
     if production:
         m.add_middleware(UserContextToolMiddleware(conn))
 
@@ -582,6 +608,7 @@ def create_app(
             contact_service=_contact_service,
             comm_service=_comm_service,
             link_service=_link_service,
+            user_service=UserService(conn if conn is not None else service._conn),
             get_current_user=get_user,
         )
     )

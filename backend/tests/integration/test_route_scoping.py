@@ -55,6 +55,7 @@ _LEAK_CHECK: set[tuple[str, str]] = {
     ("GET", "/api/tags"),
     ("GET", "/api/search"),
     ("GET", "/api/export"),
+    ("GET", "/api/me"),
 }
 
 

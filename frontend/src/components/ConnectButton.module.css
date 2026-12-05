@@ -18,6 +18,29 @@
   background-color: var(--accent-green-bg);
 }
 
+/* A few beats while home setup is pointing here. Then it rests. */
+.pulse {
+  animation: connect-hint 1.2s ease 3;
+}
+
+@keyframes connect-hint {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow: 0 0 0 var(--space-1) var(--accent-green-bg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse {
+    animation: none;
+    box-shadow: 0 0 0 var(--space-1) var(--accent-green-bg);
+  }
+}
+
 @media (max-width: 640px) {
   .button {
     padding: var(--space-2);

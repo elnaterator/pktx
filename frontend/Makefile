@@ -1,4 +1,4 @@
-.PHONY: build run lint test audit check format install help
+.PHONY: build run lint test audit check e2e format install help
 
 help:
 	@echo "Frontend Makefile targets:"
@@ -9,6 +9,7 @@ help:
 	@echo "  test    - Run tests with Vitest"
 	@echo "  audit   - Scan runtime deps for HIGH+ advisories (npm audit)"
 	@echo "  check   - Run lint + audit + test"
+	@echo "  e2e     - Playwright smoke (not part of check)"
 	@echo "  format  - Auto-format code (no formatter configured yet)"
 
 node_modules: package.json package-lock.json
@@ -34,6 +35,10 @@ audit: node_modules
 	npm audit --audit-level=high --omit=dev
 
 check: lint audit test
+
+# Sign-in smoke. Not a dependency of check, and not the CI job named check.
+e2e: node_modules
+	npm run test:e2e
 
 format: node_modules
 	@echo "No formatter configured yet (consider adding prettier)"
