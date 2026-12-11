@@ -37,3 +37,6 @@ def test_initialize_includes_first_run_instructions() -> None:
     assert text is not None
     assert "create_resume" in text
     assert "create_accomplishment" in text
+    assert "link_resources" in text
+    assert "create_note" in text
+    assert "add_contact_communication" in text

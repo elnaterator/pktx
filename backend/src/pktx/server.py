@@ -29,10 +29,13 @@ from pktx.accomplishment_service import AccomplishmentService
 from pktx.api.routes import create_router
 from pktx.application_service import ApplicationService
 from pktx.auth import (
+    FALLBACK_CLIENT_NAME,
+    McpClientNamer,
     UserContextToolMiddleware,
     build_get_current_user,
     build_mcp_auth,
     current_user_id_var,
+    session_client_name,
 )
 from pktx.communication_service import ContactCommunicationService
 from pktx.config import (
@@ -53,7 +56,7 @@ from pktx.config import (
     resolve_sentry_frontend_dsn,
 )
 from pktx.contact_service import ContactService
-from pktx.database import init_pool, mark_mcp_connected
+from pktx.database import init_pool
 from pktx.db import (
     ConnHolder,
     DBConnection,
@@ -84,7 +87,10 @@ MCP_INSTRUCTIONS = (
     "When the user pastes or attaches a resume in any format, map it to a JSON Resume "
     "document and call create_resume. The first resume becomes the default. "
     "Log each win with its own create_accomplishment call; title is required. "
-    "Track a job posting with create_application."
+    "Track a job posting with create_application. "
+    "Link related records, such as accomplishments to the application they support, "
+    "with link_resources. Save drafts such as cover letters with create_note. "
+    "Record people with create_contact and their emails with add_contact_communication."
 )
 
 # Placeholders in frontend/index.html, filled from runtime config at startup.
@@ -318,16 +324,18 @@ class DBSessionToolMiddleware(Middleware):
         self._user_id = user_id
         self._conn = conn
 
-    async def _stamp_stdio(self) -> None:
-        """First successful stdio tool call. HTTP stamps in UserContext instead."""
+    async def _stamp_stdio(self, context: Any) -> None:
+        """Successful stdio tool call: connect stamp + client app. HTTP stamps
+        in UserContext instead."""
         if self._user_id is None or self._conn is None:
             return
+        name = session_client_name(context) or FALLBACK_CLIENT_NAME
         try:
             await anyio.to_thread.run_sync(
-                mark_mcp_connected, self._conn, self._user_id
+                UserService(self._conn).record_tool_call, self._user_id, name
             )
         except Exception:
-            logger.warning("mark_mcp_connected failed", exc_info=True)
+            logger.warning("record_tool_call failed", exc_info=True)
 
     async def on_call_tool(self, context, call_next):  # type: ignore[override]
         user_token = None
@@ -351,7 +359,7 @@ class DBSessionToolMiddleware(Middleware):
                 await _release(holder, commit=False)
                 raise
             else:
-                await self._stamp_stdio()
+                await self._stamp_stdio(context)
                 await _release(holder, commit=True)
                 return result
             finally:
@@ -465,7 +473,11 @@ def _build_mcp(
     # Outermost: owns (stdio) or watches (HTTP) the DB session for each call.
     m.add_middleware(DBSessionToolMiddleware(user_id=stdio_user_id, conn=conn))
     if production:
-        m.add_middleware(UserContextToolMiddleware(conn))
+        m.add_middleware(
+            UserContextToolMiddleware(
+                conn, namer=McpClientNamer(mcp_auth) if mcp_auth else None
+            )
+        )
 
     return m
 

@@ -768,11 +768,11 @@ class TestMigrateV16ToV17:
         assert rows["E"] == {}
         assert _get_version(pg_conn) == 17
 
-    def test_full_chain_ends_at_18_with_empty_default(self, pg_conn) -> None:
+    def test_full_chain_ends_at_20_with_empty_default(self, pg_conn) -> None:
         from pktx.migrations import apply_migrations
 
         apply_migrations(pg_conn)
-        assert _get_version(pg_conn) == 18
+        assert _get_version(pg_conn) == 20
         row = pg_conn.execute(
             "SELECT resume_data FROM resume_version WHERE is_default = 1"
         ).fetchone()
@@ -788,3 +788,7 @@ class TestMigrateV16ToV17:
             "SELECT mcp_connected_at FROM users WHERE id = 'legacy'"
         ).fetchone()
         assert user["mcp_connected_at"] is None
+        assert (
+            pg_conn.execute("SELECT count(*) AS n FROM mcp_connections").fetchone()["n"]
+            == 0
+        )

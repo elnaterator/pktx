@@ -140,6 +140,13 @@ def create_router(
         """The caller only. ``mcp_connected_at`` is null until a tool call lands."""
         return me.get_me(current_user.id)
 
+    @api.post("/api/me/setup/reset")
+    def reset_my_setup(
+        current_user: UserContext = Depends(_user_dep),
+    ) -> dict[str, Any]:
+        """Restart the setup checklist: clear the connect stamp, restart the clock."""
+        return me.reset_setup(current_user.id)
+
     # ------------------------------------------------------------------
     # Resume Version Routes
     # ------------------------------------------------------------------

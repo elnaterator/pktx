@@ -9,6 +9,7 @@ from collections.abc import Collection
 from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 
 import httpx
 import jwt
@@ -18,12 +19,13 @@ from fastmcp.server.auth import AccessToken
 from fastmcp.server.auth.oauth_proxy import OAuthProxy
 from fastmcp.server.auth.providers.jwt import JWTVerifier
 from fastmcp.server.auth.redirect_validation import DEFAULT_LOCALHOST_PATTERNS
-from fastmcp.server.dependencies import get_access_token
+from fastmcp.server.dependencies import get_access_token, get_http_request
 from fastmcp.server.middleware import Middleware
 
 from pktx import monitoring
-from pktx.database import mark_mcp_connected, upsert_user
+from pktx.database import upsert_user
 from pktx.db import DBConnection
+from pktx.user_service import UserService
 
 if TYPE_CHECKING:
     from psycopg_pool import ConnectionPool
@@ -398,6 +400,83 @@ def build_mcp_auth(pool: "ConnectionPool[Any]") -> OAuthProxy:
 # ---------------------------------------------------------------------------
 
 
+_CLIENT_NAME_MAX = 100
+_CLIENT_NAME_CACHE_MAX = 1000
+FALLBACK_CLIENT_NAME = "MCP client"
+
+
+def _clean_client_name(value: object) -> str | None:
+    """Client-supplied display name: collapse whitespace, cap the length."""
+    if not isinstance(value, str):
+        return None
+    name = " ".join(value.split())[:_CLIENT_NAME_MAX]
+    return name or None
+
+
+def session_client_name(context: Any) -> str | None:
+    """``clientInfo`` from ``initialize``. Only stateful sessions (stdio) keep it;
+    stateless HTTP tool calls have no session params."""
+    try:
+        params = context.fastmcp_context.session.client_params
+    except Exception:
+        return None
+    info = getattr(params, "clientInfo", None)
+    if info is None:
+        return None
+    return _clean_client_name(getattr(info, "title", None)) or _clean_client_name(
+        getattr(info, "name", None)
+    )
+
+
+class McpClientNamer:
+    """Name the OAuth client behind the current HTTP tool call.
+
+    The proxy's own JWT carries the MCP ``client_id`` (a DCR id or a CIMD URL);
+    the proxy's client store has the ``client_name`` the client registered or
+    published. Cached per process: names do not change for a client_id.
+    """
+
+    def __init__(self, proxy: OAuthProxy) -> None:
+        self._proxy = proxy
+        self._names: dict[str, str] = {}
+
+    def _client_id(self) -> str | None:
+        try:
+            header = get_http_request().headers.get("authorization", "")
+        except RuntimeError:
+            return None
+        scheme, _, raw = header.partition(" ")
+        if scheme.lower() != "bearer" or not raw:
+            return None
+        try:
+            client_id = self._proxy.jwt_issuer.verify_token(raw).get("client_id")
+        except Exception:
+            return None
+        return client_id if isinstance(client_id, str) and client_id else None
+
+    async def name(self) -> str | None:
+        client_id = self._client_id()
+        if client_id is None:
+            return None
+        cached = self._names.get(client_id)
+        if cached is not None:
+            return cached
+        name: str | None = None
+        try:
+            client = await self._proxy.get_client(client_id)
+            name = _clean_client_name(getattr(client, "client_name", None))
+        except Exception as exc:
+            logger.warning("MCP client lookup failed: %s", exc)
+        if name is None and client_id.startswith("https://"):
+            name = _clean_client_name(urlparse(client_id).hostname)
+        if name is None:
+            return None
+        if len(self._names) >= _CLIENT_NAME_CACHE_MAX:
+            self._names.clear()
+        self._names[client_id] = name
+        return name
+
+
 def _upsert_and_commit(conn: DBConnection, sub: str) -> None:
     """Ensure the users row exists, committed independently of the tool call.
 
@@ -421,8 +500,11 @@ class UserContextToolMiddleware(Middleware):
     connection scope is visible). Later calls for that sub skip the DB.
     """
 
-    def __init__(self, conn: DBConnection | None = None) -> None:
+    def __init__(
+        self, conn: DBConnection | None = None, namer: McpClientNamer | None = None
+    ) -> None:
         self._conn = conn
+        self._namer = namer
         self._upserted: set[str] = set()
 
     async def on_call_tool(self, context, call_next):  # type: ignore[override]
@@ -437,19 +519,23 @@ class UserContextToolMiddleware(Middleware):
                     self._upserted.add(sub)
                 except Exception as exc:
                     logger.warning("upsert_user failed in MCP tool middleware: %s", exc)
-            try:
-                result = await call_next(context)
-            except BaseException:
-                raise
-            else:
-                # Own UPDATE, same transaction as the tool. A raised tool
-                # never reaches here, so a failure does not stamp. upsert_user
-                # is not used: it would write email/display_name.
-                if sub and self._conn is not None:
-                    try:
-                        await asyncio.to_thread(mark_mcp_connected, self._conn, sub)
-                    except Exception as exc:
-                        logger.warning("mark_mcp_connected failed: %s", exc)
-                return result
+            # A raised tool skips the rest, so a failure never stamps.
+            result = await call_next(context)
+            if sub and self._conn is not None:
+                await self._record_tool_call(self._conn, context, sub)
+            return result
         finally:
             current_user_id_var.reset(reset)
+
+    async def _record_tool_call(
+        self, conn: DBConnection, context: Any, sub: str
+    ) -> None:
+        """Connect stamp + which assistant app, in the tool's transaction.
+        Never fails the tool."""
+        try:
+            name = (await self._namer.name() if self._namer else None) or (
+                session_client_name(context) or FALLBACK_CLIENT_NAME
+            )
+            await asyncio.to_thread(UserService(conn).record_tool_call, sub, name)
+        except Exception as exc:
+            logger.warning("record_tool_call failed: %s", exc)

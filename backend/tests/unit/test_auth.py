@@ -706,10 +706,146 @@ class TestUserContextToolMiddleware:
         with (
             patch("pktx.auth.get_access_token", return_value=tok),
             patch("pktx.auth.upsert_user"),
-            patch("pktx.auth.mark_mcp_connected", return_value=1) as mark,
+            patch("pktx.user_service.mark_mcp_connected", return_value=1) as mark,
         ):
             assert await mw.on_call_tool(MagicMock(), _ok) == "ok"
             mark.assert_called_once_with(conn, "user_a")
             with pytest.raises(RuntimeError, match="tool failed"):
                 await mw.on_call_tool(MagicMock(), _bad)
             mark.assert_called_once()
+
+    async def test_success_records_the_client_name(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from pktx.auth import UserContextToolMiddleware
+
+        conn = MagicMock()
+        namer = MagicMock()
+        namer.name = AsyncMock(return_value="Claude")
+        mw: Any = UserContextToolMiddleware(conn, namer=namer)
+        tok = SimpleNamespace(claims={"sub": "user_a"})
+
+        async def _ok(ctx: Any) -> str:
+            return "ok"
+
+        async def _bad(ctx: Any) -> str:
+            raise RuntimeError("tool failed")
+
+        with (
+            patch("pktx.auth.get_access_token", return_value=tok),
+            patch("pktx.auth.upsert_user"),
+            patch("pktx.user_service.mark_mcp_connected", return_value=1),
+            patch("pktx.user_service.record_mcp_client") as record,
+        ):
+            assert await mw.on_call_tool(MagicMock(), _ok) == "ok"
+            record.assert_called_once_with(conn, "user_a", "Claude")
+            with pytest.raises(RuntimeError, match="tool failed"):
+                await mw.on_call_tool(MagicMock(), _bad)
+            record.assert_called_once()
+
+    async def test_record_failure_does_not_fail_the_tool(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock
+
+        from pktx.auth import UserContextToolMiddleware
+
+        mw: Any = UserContextToolMiddleware(MagicMock())
+        tok = SimpleNamespace(claims={"sub": "user_a"})
+
+        async def _ok(ctx: Any) -> str:
+            return "ok"
+
+        with (
+            patch("pktx.auth.get_access_token", return_value=tok),
+            patch("pktx.auth.upsert_user"),
+            patch("pktx.user_service.mark_mcp_connected", return_value=1),
+            patch(
+                "pktx.user_service.record_mcp_client", side_effect=RuntimeError("db")
+            ) as record,
+        ):
+            assert await mw.on_call_tool(MagicMock(), _ok) == "ok"
+            # No namer, no session name: the fallback label.
+            assert record.call_args.args[2] == "MCP client"
+
+
+class TestMcpClientNamer:
+    def _namer(
+        self, payload: Any, client: Any = None, header: str = "Bearer tok"
+    ) -> Any:
+        from types import SimpleNamespace
+        from unittest.mock import AsyncMock, MagicMock
+
+        from pktx.auth import McpClientNamer
+
+        proxy = MagicMock()
+        if isinstance(payload, Exception):
+            proxy.jwt_issuer.verify_token.side_effect = payload
+        else:
+            proxy.jwt_issuer.verify_token.return_value = payload
+        proxy.get_client = AsyncMock(return_value=client)
+        request = SimpleNamespace(headers={"authorization": header})
+        return McpClientNamer(proxy), proxy, request
+
+    async def test_uses_registered_client_name_and_caches(self) -> None:
+        from types import SimpleNamespace
+
+        namer, proxy, request = self._namer(
+            {"client_id": "dcr-1"}, SimpleNamespace(client_name="  Claude   Desktop ")
+        )
+        with patch("pktx.auth.get_http_request", return_value=request):
+            assert await namer.name() == "Claude Desktop"
+            assert await namer.name() == "Claude Desktop"
+        proxy.get_client.assert_awaited_once_with("dcr-1")
+
+    async def test_cimd_without_name_uses_host(self) -> None:
+        namer, _, request = self._namer(
+            {"client_id": "https://claude.ai/oauth/client.json"}, None
+        )
+        with patch("pktx.auth.get_http_request", return_value=request):
+            assert await namer.name() == "claude.ai"
+
+    async def test_bad_token_or_header_gives_none(self) -> None:
+        namer, _, request = self._namer(ValueError("bad sig"))
+        with patch("pktx.auth.get_http_request", return_value=request):
+            assert await namer.name() is None
+        namer, _, request = self._namer({"client_id": "x"}, header="Basic abc")
+        with patch("pktx.auth.get_http_request", return_value=request):
+            assert await namer.name() is None
+
+    async def test_long_names_are_capped(self) -> None:
+        from types import SimpleNamespace
+
+        namer, _, request = self._namer(
+            {"client_id": "x"}, SimpleNamespace(client_name="A" * 500)
+        )
+        with patch("pktx.auth.get_http_request", return_value=request):
+            name = await namer.name()
+        assert name is not None and len(name) == 100
+
+
+def test_session_client_name_prefers_title() -> None:
+    from types import SimpleNamespace
+
+    from pktx.auth import session_client_name
+
+    def ctx(info: Any) -> Any:
+        params = SimpleNamespace(clientInfo=info)
+        return SimpleNamespace(
+            fastmcp_context=SimpleNamespace(
+                session=SimpleNamespace(client_params=params)
+            )
+        )
+
+    assert (
+        session_client_name(
+            ctx(SimpleNamespace(title="Claude Code", name="claude-code"))
+        )
+        == "Claude Code"
+    )
+    assert (
+        session_client_name(ctx(SimpleNamespace(title=None, name="cursor-vscode")))
+        == "cursor-vscode"
+    )
+    assert session_client_name(ctx(None)) is None
+    assert session_client_name(SimpleNamespace(fastmcp_context=None)) is None
