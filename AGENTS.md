@@ -12,6 +12,7 @@ make check      # all: lint+typecheck+audit+test+Trivy IaC+actionlint/shellcheck
 make test | lint | format | build
 make run        # docker compose (app+pg)
 make run-local  # build FE, run BE local
+make inspector  # MCP Inspector → localhost:8000/mcp. MCP_URL=… INSPECTOR_VERSION=…
 cd backend  && make check|test|lint|run|format   # uv run pytest / ruff / pyright / pip-audit
 cd frontend && make check|test|lint|run|build    # vitest / eslint / vite. FE format = no-op (no prettier)
 make release    # CalVer GH Release → prod deploy. DRY_RUN=1
