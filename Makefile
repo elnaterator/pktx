@@ -1,6 +1,8 @@
-.PHONY: build run run-local lint test check format tf-lint tf-check ci-lint deploy apply-shared release setup help
+.PHONY: build run run-local inspector lint test check format tf-lint tf-check ci-lint deploy apply-shared release setup help
 
 AWS_REGION ?= us-west-2
+MCP_URL ?= http://localhost:8000/mcp
+INSPECTOR_VERSION ?= latest
 
 help: ## Show this help message
 	@grep -E '^[a-zA-Z_-]+:.*## ' $(MAKEFILE_LIST) | \
@@ -20,6 +22,9 @@ run: ## Start via Docker Compose
 run-local: ## Build frontend then run backend locally
 	$(MAKE) -C frontend build
 	$(MAKE) -C backend run
+
+inspector: ## Open MCP Inspector on the local server (MCP_URL=http://localhost:8000/mcp)
+	npx -y @modelcontextprotocol/inspector@$(INSPECTOR_VERSION) --transport http --server-url $(MCP_URL)
 
 lint: ## Lint both frontend and backend
 	$(MAKE) -C frontend lint

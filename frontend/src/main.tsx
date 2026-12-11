@@ -37,7 +37,8 @@ createRoot(document.getElementById('root')!).render(
           </AppErrorBoundary>
         </ToastProvider>
       </ClerkProvider>
-      {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} />}
+      {/* Bottom-left: the home setup guide minimizes to the bottom-right corner. */}
+      {import.meta.env.DEV && <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />}
     </QueryClientProvider>
   </StrictMode>,
 )

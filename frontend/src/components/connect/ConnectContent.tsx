@@ -13,7 +13,7 @@ import styles from './Connect.module.css'
 export const ASSISTANT_STORAGE_KEY = 'pktx.connect.assistant'
 
 /** The one prompt that proves the connection works. */
-export const TEST_PROMPT = 'List my resumes'
+export const TEST_PROMPT = 'List my resumes in pktx'
 
 const isString = (v: unknown): v is string => typeof v === 'string'
 

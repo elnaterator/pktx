@@ -1,6 +1,11 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { Upload } from 'lucide-react'
+import { ICON_SIZE } from '../../theme'
 import { useAllTags, useResumeList, useResumeMutations } from '../../hooks/queries'
 import { useDebouncedSearch } from '../../hooks/useDebouncedSearch'
+import { Button } from '../../components/Button'
+import { ImportResumeDialog } from '../../components/ImportResumeDialog'
 import { InlineCreateForm } from '../../components/InlineCreateForm'
 import { ListPage, NewButton } from '../../components/ListPage'
 import { LinkCount, ListRow, ListRowMain, ListRowMeta, ListRowTitle } from '../../components/ListRow'
@@ -13,6 +18,8 @@ import styles from './ResumeListView.module.css'
 export default function ResumeListView() {
   const { search, setSearch, debounced, isFiltered } = useDebouncedSearch()
   const [creating, setCreating] = useState(false)
+  const [importing, setImporting] = useState(false)
+  const navigate = useNavigate()
 
   const listQuery = useResumeList({ tags: search.tags, q: debounced.text || undefined })
   const tagsQuery = useAllTags()
@@ -36,12 +43,19 @@ export default function ResumeListView() {
   }
 
   return (
+    <>
     <ListPage
       title="Resume Versions"
       noun="resume versions"
       testId="resume-list-view"
       action={
-        <NewButton noun="Version" onClick={() => setCreating(true)} />
+        <div className={styles.actions}>
+          <Button variant="link" onClick={() => setImporting(true)}>
+            <Upload size={ICON_SIZE.sm} aria-hidden="true" />
+            Import<span className={styles.wideOnly}> JSON Resume</span>
+          </Button>
+          <NewButton noun="Version" onClick={() => setCreating(true)} />
+        </div>
       }
       createForm={
         creating && (
@@ -65,7 +79,7 @@ export default function ResumeListView() {
       items={resumes}
       getKey={(resume) => resume.id}
       isFiltered={isFiltered}
-      emptyMessage='No resume versions yet. Click "New Version" to add one.'
+      emptyMessage='No resume versions yet. Click "New Version" to start one, or import a JSON Resume.'
       renderItem={(resume) => (
         <ListRow to={`/resumes/${resume.id}`}>
           <ListRowMain>
@@ -83,5 +97,15 @@ export default function ResumeListView() {
         </ListRow>
       )}
     />
+    {importing && (
+      <ImportResumeDialog
+        onClose={() => setImporting(false)}
+        onImported={(resume) => {
+          success('Resume imported')
+          navigate(`/resumes/${resume.id}`)
+        }}
+      />
+    )}
+    </>
   )
 }
