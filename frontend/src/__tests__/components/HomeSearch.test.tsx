@@ -37,7 +37,7 @@ function renderHome() {
 
 function mockAllListApis() {
   localStorage.clear()
-  vi.mocked(api.getMe).mockResolvedValue({ id: 'user_test', mcp_connected_at: null })
+  vi.mocked(api.getMe).mockResolvedValue({ id: 'user_test', mcp_connected_at: null, setup_started_at: null, connections: [] })
   vi.mocked(api.listResumes).mockResolvedValue([])
   vi.mocked(api.listApplications).mockResolvedValue([])
   vi.mocked(api.listNotes).mockResolvedValue([])

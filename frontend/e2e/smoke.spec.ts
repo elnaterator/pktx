@@ -25,7 +25,7 @@ test('sign in, connect, then the first accomplishment', async ({ page }) => {
       const path = new URL(route.request().url()).pathname
       if (path === '/api/me') {
         await route.fulfill({
-          json: { id: 'user_e2e', mcp_connected_at: state.connectedAt },
+          json: { id: 'user_e2e', mcp_connected_at: state.connectedAt, setup_started_at: null, connections: [] },
         })
         return
       }
@@ -40,16 +40,13 @@ test('sign in, connect, then the first accomplishment', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Sign in to get started' }).click()
   await expect(page.getByText(/welcome back, ada/i)).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Setup 0 of 3' })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  )
-  await expect(page.getByRole('link', { name: 'Open Connect' })).toHaveAttribute('href', '/connect')
-  await expect(page.getByRole('status')).toHaveText('Waiting for the first tool call')
-  await page.getByRole('button', { name: 'Setup 0 of 3' }).click()
-  await expect(page.getByRole('link', { name: 'Open Connect' })).toHaveCount(0)
-  await page.getByRole('button', { name: 'Setup 0 of 3' }).click()
-  await expect(page.getByRole('status')).toHaveText('Waiting for the first tool call')
+  await expect(page.getByText('0 of 5 done')).toBeVisible()
+  await expect(page.getByRole('main').getByRole('link', { name: 'Connect AI' })).toHaveAttribute('href', '/connect')
+  await expect(page.getByText(/add pktx to your assistant/i)).toBeVisible()
+  await page.getByRole('button', { name: 'Hide' }).click()
+  await expect(page.getByRole('main').getByRole('link', { name: 'Connect AI' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Show setup guide, 0 of 5 done' }).click()
+  await expect(page.getByText(/add pktx to your assistant/i)).toBeVisible()
 
   // Seeded tool path: the assistant's first successful call has landed.
   state.connectedAt = '2026-12-04T22:00:00'
@@ -64,8 +61,9 @@ test('sign in, connect, then the first accomplishment', async ({ page }) => {
     },
   ]
 
-  await expect(page.getByRole('status')).toHaveText('Connected', { timeout: 8_000 })
-  await page.getByRole('button', { name: /try a few prompts/i }).click()
+  // The connect step stays open to show the result.
+  await expect(page.getByRole('status')).toHaveText(/^Connected since /, { timeout: 8_000 })
+  // The win shows on its collapsed row.
   await expect(page.getByRole('link', { name: 'Shipped the beta checklist' })).toHaveAttribute(
     'href',
     '/accomplishments/7',

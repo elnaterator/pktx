@@ -19,7 +19,7 @@ describe('HomeView — applications stat card', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
-    vi.mocked(api.getMe).mockResolvedValue({ id: 'user_test', mcp_connected_at: null })
+    vi.mocked(api.getMe).mockResolvedValue({ id: 'user_test', mcp_connected_at: null, setup_started_at: null, connections: [] })
     vi.mocked(api.listResumes).mockResolvedValue([])
     vi.mocked(api.listNotes).mockResolvedValue([])
     vi.mocked(api.listAccomplishments).mockResolvedValue([])
