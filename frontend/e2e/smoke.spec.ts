@@ -63,7 +63,12 @@ test('sign in, connect, then the first accomplishment', async ({ page }) => {
 
   // The connect step stays open to show the result.
   await expect(page.getByRole('status')).toHaveText(/^Connected since /, { timeout: 8_000 })
-  // The win shows on its collapsed row.
+  // Only the open step polls, so open the win step to pick up the new row.
+  const winStep = page.getByRole('button', { name: /^Log a win/ })
+  await winStep.click()
+  await expect(page.getByRole('status')).toHaveText(/^1 win logged/, { timeout: 8_000 })
+  // Collapsed, the row links to the win.
+  await winStep.click()
   await expect(page.getByRole('link', { name: 'Shipped the beta checklist' })).toHaveAttribute(
     'href',
     '/accomplishments/7',
