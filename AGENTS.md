@@ -15,12 +15,18 @@ make run-local  # build FE, run BE local
 make inspector  # MCP Inspector → localhost:8000/mcp. MCP_URL=… INSPECTOR_VERSION=…
 cd backend  && make check|test|lint|run|format   # uv run pytest / ruff / pyright / pip-audit
 cd frontend && make check|test|lint|run|build    # vitest / eslint / vite. FE format = no-op (no prettier)
+cd frontend && make e2e    # Playwright smoke. Not in `make check` or CI
 make release    # CalVer GH Release → prod deploy. DRY_RUN=1
 make deploy ENV=dev|prod   # break-glass only
 make apply-shared          # owner-only, infra/shared
 ```
 
 BE tests need Docker (testcontainers PG).
+
+Playwright (`frontend/e2e/`, cfg `frontend/playwright.config.ts`):
+- First time / after Playwright bump: `cd frontend && npx playwright install chromium`.
+- `make e2e` starts + stops own Vite server on `127.0.0.1:4173`. Port must be free. No BE, DB or Clerk acct: Clerk = `e2e/clerkStub.tsx`, `/api/*` mocked per spec via `page.route`.
+- One test / visible browser: `npx playwright test -g "<title>"` / `npx playwright test --headed`.
 
 ## Layout
 
