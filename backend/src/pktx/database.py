@@ -110,6 +110,100 @@ def upsert_user(
     )
 
 
+def mark_mcp_connected(conn: DBConnection, user_id: str) -> int:
+    """Stamp the first successful MCP tool call. No-op once set.
+
+    Own UPDATE. Does not write ``email`` or ``display_name``, and
+    ``upsert_user`` does not write this column. The caller commits with
+    the tool transaction; this function does not commit. Returns the
+    number of rows updated (1 the first time, 0 after).
+    """
+    cur = conn.execute(
+        """
+        UPDATE users
+        SET mcp_connected_at = CURRENT_TIMESTAMP
+        WHERE id = %s AND mcp_connected_at IS NULL
+        """,
+        (user_id,),
+    )
+    return int(cur.rowcount)
+
+
+def record_mcp_client(conn: DBConnection, user_id: str, client_name: str) -> None:
+    """Note that ``client_name`` made a successful tool call for this user.
+
+    First call inserts (``connected_at``). Later calls bump ``last_used_at``
+    at most once an hour, so busy sessions do not write on every tool call.
+    Runs in the tool transaction; does not commit.
+    """
+    conn.execute(
+        """
+        INSERT INTO mcp_connections (user_id, client_name)
+        VALUES (%s, %s)
+        ON CONFLICT (user_id, client_name) DO UPDATE
+        SET last_used_at = CURRENT_TIMESTAMP
+        WHERE mcp_connections.last_used_at < CURRENT_TIMESTAMP - INTERVAL '1 hour'
+        """,
+        (user_id, client_name),
+    )
+
+
+def list_mcp_clients(conn: DBConnection, user_id: str) -> list[dict[str, Any]]:
+    """The caller's assistant apps, oldest connection first."""
+    rows = conn.execute(
+        """
+        SELECT client_name, connected_at, last_used_at
+        FROM mcp_connections
+        WHERE user_id = %s
+        ORDER BY connected_at, client_name
+        """,
+        (user_id,),
+    ).fetchall()
+    return [
+        {
+            "name": row["client_name"],
+            "connected_at": row["connected_at"],
+            "last_used_at": row["last_used_at"],
+        }
+        for row in rows
+    ]
+
+
+def load_user(conn: DBConnection, user_id: str) -> dict[str, Any] | None:
+    """The caller's id, MCP connect stamp and setup restart time, or None."""
+    row = conn.execute(
+        "SELECT id, mcp_connected_at, setup_started_at FROM users WHERE id = %s",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        return None
+    return {
+        "id": row["id"],
+        "mcp_connected_at": row["mcp_connected_at"],
+        "setup_started_at": row["setup_started_at"],
+    }
+
+
+def reset_setup(conn: DBConnection, user_id: str) -> None:
+    """Restart the setup checklist for this user. Deletes no data.
+
+    Clears the connect stamp, so the next successful tool call sets it again,
+    and records when setup restarted, so only resumes and items created after
+    this count toward the checklist. Inserts the row if it is missing, without
+    touching ``email`` or ``display_name``.
+    """
+    conn.execute(
+        """
+        INSERT INTO users (id, setup_started_at)
+        VALUES (%s, CURRENT_TIMESTAMP)
+        ON CONFLICT (id) DO UPDATE SET
+            mcp_connected_at = NULL,
+            setup_started_at = CURRENT_TIMESTAMP
+        """,
+        (user_id,),
+    )
+
+
 def delete_user(conn: DBConnection, user_id: str) -> None:
     """Hard-delete a user and all their owned data (cascade via FK)."""
     conn.execute("DELETE FROM users WHERE id = %s", (user_id,))

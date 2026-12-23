@@ -19,6 +19,7 @@ from pktx.contact_service import ContactService
 from pktx.link_service import LinkService
 from pktx.note_service import NoteService
 from pktx.resume_service import ResumeService
+from pktx.user_service import UserService
 
 TEST_ISSUER = "https://clerk.test"
 TEST_AZP = "http://testserver"
@@ -83,6 +84,7 @@ def build_full_app(conn: Any, get_current_user: Any = header_user_dep) -> FastAP
             contact_service=ContactService(conn),
             comm_service=ContactCommunicationService(conn),
             link_service=LinkService(conn),
+            user_service=UserService(conn),
             get_current_user=get_current_user,
         )
     )

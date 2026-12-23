@@ -1,0 +1,70 @@
+{
+  "basics": {
+    "name": "Sam Rivera",
+    "label": "Senior Software Engineer",
+    "email": "sam.rivera@example.com",
+    "url": "https://example.com",
+    "summary": "Backend engineer who ships reliable platforms and helps teams move faster. Eight years building APIs, data pipelines, and developer tooling.",
+    "location": {
+      "city": "Portland",
+      "region": "OR",
+      "countryCode": "US"
+    },
+    "profiles": [
+      {
+        "network": "GitHub",
+        "username": "samrivera",
+        "url": "https://github.com/samrivera"
+      }
+    ]
+  },
+  "work": [
+    {
+      "name": "Northwind Logistics",
+      "position": "Senior Software Engineer",
+      "startDate": "2021-03",
+      "summary": "Lead engineer on the shipment tracking platform.",
+      "highlights": [
+        "Cut p95 API latency from 900 ms to 180 ms by redesigning the event store.",
+        "Led migration of 40 services to a shared deploy pipeline; release time fell from 2 days to 30 minutes.",
+        "Mentored four engineers, two promoted within a year."
+      ]
+    },
+    {
+      "name": "Brightline Health",
+      "position": "Software Engineer",
+      "startDate": "2017-06",
+      "endDate": "2021-02",
+      "highlights": [
+        "Built the claims ingestion pipeline handling 2M records a day.",
+        "Introduced contract tests that caught 30+ breaking changes before release."
+      ]
+    }
+  ],
+  "education": [
+    {
+      "institution": "Oregon State University",
+      "area": "Computer Science",
+      "studyType": "BS",
+      "startDate": "2013-09",
+      "endDate": "2017-06"
+    }
+  ],
+  "skills": [
+    {
+      "name": "Backend",
+      "keywords": ["Python", "Go", "PostgreSQL", "Kafka"]
+    },
+    {
+      "name": "Platform",
+      "keywords": ["AWS", "Terraform", "Docker", "GitHub Actions"]
+    }
+  ],
+  "projects": [
+    {
+      "name": "queue-inspector",
+      "description": "Open source CLI for debugging message queues.",
+      "url": "https://github.com/samrivera/queue-inspector"
+    }
+  ]
+}

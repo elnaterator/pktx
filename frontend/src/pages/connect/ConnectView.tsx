@@ -1,4 +1,5 @@
 import ConnectContent from '../../components/connect/ConnectContent'
+import ConnectStatus from './ConnectStatus'
 import styles from './ConnectView.module.css'
 
 export default function ConnectView() {
@@ -11,7 +12,12 @@ export default function ConnectView() {
           ChatGPT, or your editor. Three steps, about a minute.
         </p>
       </header>
-      <ConnectContent />
+      <div className={styles.side}>
+        <ConnectStatus />
+      </div>
+      <div className={styles.steps}>
+        <ConnectContent />
+      </div>
     </div>
   )
 }

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, Route, Routes } from 'react-router'
 import ResumeListView from '../../pages/resumes/ResumeListView'
 import * as api from '../../services/api'
 import type { ResumeVersionSummary } from '../../types'
@@ -109,5 +110,33 @@ describe('ResumeListView', () => {
       expect(screen.getByText(/couldn't load resume versions/i)).toBeInTheDocument()
     })
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+  })
+
+  it('imports a JSON Resume and opens it', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.listResumes).mockResolvedValue(mockVersions)
+    vi.mocked(api.createResume).mockResolvedValue({
+      ...mockVersions[1],
+      id: 7,
+      label: 'Ada Lovelace',
+      data: {},
+      links: {},
+    } as unknown as Awaited<ReturnType<typeof api.createResume>>)
+    render(
+      <MemoryRouter initialEntries={['/resumes']}>
+        <Routes>
+          <Route path="/resumes" element={<ResumeListView />} />
+          <Route path="/resumes/:id" element={<p>Resume detail</p>} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    await user.click(await screen.findByRole('button', { name: /import json resume/i }))
+    const dialog = screen.getByRole('dialog', { name: 'Import a JSON Resume' })
+    fireEvent.change(within(dialog).getByLabelText('Or paste JSON'), {
+      target: { value: '{"basics":{"name":"Ada Lovelace"}}' },
+    })
+    await user.click(within(dialog).getByRole('button', { name: 'Import' }))
+    expect(api.createResume).toHaveBeenCalledWith('Ada Lovelace', { basics: { name: 'Ada Lovelace' } })
+    expect(await screen.findByText('Resume detail')).toBeInTheDocument()
   })
 })

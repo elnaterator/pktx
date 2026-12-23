@@ -14,6 +14,7 @@ import {
 } from '../../hooks/queries'
 import { IconButton } from '../../components/IconButton'
 import { SearchBar } from '../../components/SearchBar'
+import FirstRun from './FirstRun'
 import type { SearchResult } from '../../types'
 import { useDebouncedSearch } from '../../hooks/useDebouncedSearch'
 import {
@@ -343,6 +344,7 @@ export default function HomeView() {
 
   return (
     <div className={styles.container}>
+      <FirstRun />
       <div className={styles.statsGrid}>
         {/* Not one big link: the card holds a second link ("N active"). The
             main link stretches over the card; the sub-link sits above it. */}

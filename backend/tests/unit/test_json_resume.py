@@ -1,5 +1,7 @@
 """Unit tests for pktx.json_resume: the JSON Resume models."""
 
+import json
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -134,3 +136,13 @@ class TestHelpers:
         }
         with pytest.raises(ValueError, match="Unknown field 'nope'"):
             alias_keys(Work, {"nope": 1})
+
+
+def test_sample_resume_served_to_users_is_valid() -> None:
+    """frontend/public/sample-resume.json is offered on the Resumes page and home."""
+    sample = Path(__file__).parents[3] / "frontend" / "public" / "sample-resume.json"
+    data = json.loads(sample.read_text(encoding="utf-8"))
+    resume = validate(Resume, data)
+    assert resume.basics is not None
+    assert resume.basics.name == "Sam Rivera"
+    assert dump(resume)["work"][0]["highlights"]

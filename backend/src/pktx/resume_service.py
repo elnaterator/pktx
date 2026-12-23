@@ -140,9 +140,23 @@ class ResumeService:
                 doc = load_default_resume_version(self._conn, user_id=user_id)["data"]
             except ValueError:
                 doc = {}
-        return create_resume_version(
-            self._conn, label, doc, user_id=user_id, tags=normalized_tags
-        )
+        # Read first so this runs inside the caller's transaction.
+        # ``transaction()`` on an idle connection would COMMIT, and the test
+        # rollback would not undo the new row.
+        has_default = self._conn.execute(
+            "SELECT 1 FROM resume_version WHERE user_id = %s AND is_default = 1",
+            (user_id,),
+        ).fetchone()
+        with self._conn.transaction():
+            created = create_resume_version(
+                self._conn, label, doc, user_id=user_id, tags=normalized_tags
+            )
+            # Insert stays non-default. Promote only when the user has none,
+            # so a later create does not replace an existing default.
+            if has_default is None:
+                set_default_resume_version(self._conn, created["id"], user_id=user_id)
+                created["is_default"] = True
+        return created
 
     def update_resume(
         self,

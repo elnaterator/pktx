@@ -178,8 +178,9 @@ Releases are tagged `v<semver>` by hand with no scheme, and nothing shows which 
 Add error tracking (Sentry free tier or similar) for backend and frontend, wired to alert the developer on new errors. Add one low-friction in-app feedback channel (footer link to a form or shared chat). Goal: see errors before beta users report them, and make giving feedback effortless.
 
 
-## 022 Deploy prod and self-host daily (beta readiness)
-Stand up the prod environment (`infra/prod`) and use the app daily for 2 weeks before inviting beta users. Fix all friction found. Combine the first-run / empty-state work with 040 into one guided first-run: import or paste a resume, then connect an assistant, with signup-to-first-accomplishment under 5 minutes. Verify the MCP connect flow on clean machines and clients (Claude Desktop, Claude web, ChatGPT, Cursor, VS Code) and record time to first successful tool call. Add a thin Playwright smoke test covering sign-in, connect, and first accomplishment (not a full 012 suite; Storybook stays deferred). Beta invite gated on this soak period completing without broken flows, and on 023 trust basics.
+## 022 Deploy prod and self-host daily (beta readiness) - SHIPPED
+Stand up the prod environment (`infra/prod`) and use the app daily for 2 weeks before inviting beta users. Fix all friction found. This item does not depend on 040. Home shows a checklist that keeps each step checked and can be dismissed or reopened: (1) per-client setup (the assistants 030 already documents) plus a live check that flips to connected on the first successful authenticated MCP tool call, stored in `users.mcp_connected_at` by its own UPDATE (never `upsert_user`) and returned by `GET /api/me`, (2) add a resume — the primary path is a copyable prompt that turns a pasted or attached resume of any format into a base resume via `create_resume` (the first one becomes the default); the secondary path uploads or pastes a JSON Resume through the existing `POST /api/resumes`; after the first resume lands the step checks off and links to the rendered resume and its PDF export, (3) copyable prompts to interview about the current role and log 3 accomplishments, log what shipped this week, and track a job posting as an application with the existing application tool; the first accomplishment checks that step off, (4) "No assistant? Start empty" dismisses the walk, creates nothing, and leaves the real empty states. A short FastMCP `instructions=` tells assistants to map a pasted resume to JSON Resume and call `create_resume`, and to log each win with `create_accomplishment`. Signup to first value under 5 minutes. Thin Playwright smoke: sign-in, connect, and first accomplishment, using a seeded or mocked tool path (not part of `make check`; Storybook stays deferred). Prod standup, the two-week soak, and clean-client timing (Claude Desktop, Claude web, ChatGPT, Cursor, VS Code) stay manual. Beta invite gated on this soak and on 023.
+Notes: specs/lite/022-beta-readiness-plan.md
 
 
 ## 040 Import career data: pktx export restore - PLANNED
@@ -188,47 +189,4 @@ Notes: specs/lite/040-import-career-data-plan.md
 
 
 ## 041 MCP workflows: instructions, search, and tailor-for-application
-The connect flow (030) is shipped, but MCP tools are almost all CRUD and the server has no `instructions`, so assistants have to invent the "tailor a resume / draft a cover letter / prep for an interview" loop. Implement in this order: (1) FastMCP `instructions=` describing those workflows, (2) expose `GET /api/search` as an MCP tool (today only per-resource `q` and `search_communications` exist; `list_resumes` has no `q`), (3) a first-class "tailor for this job": copy a source resume (not only the default), link it to the application, and optionally pull in linked or tagged STAR highlights — plus a matching button on the application page. Guided, in-the-loop tailoring in the user's voice is 043. No in-app LLM; assistants are the AI. MCP PDF export stays a follow-up from 036/037.
-
-
-## 023 Trust basics for public launch: privacy policy, ToS, account deletion
-Add privacy policy and terms of service pages. Implement full account deletion (user-initiated, via Clerk webhook cascade to all owned resources). Set an AWS budget alarm to cap surprise costs from a free public service. Required before any beta invites.
-
-
-## 043 Guided tailoring with voice profile
-Store a user voice and preferences profile in pktx: tone, phrases to avoid, length preferences, and 1–2 writing samples the user is proud of. Add an MCP prompt for tailoring a resume, cover letter, or other communication that: reads the job post and the vault; asks the user 3–5 steering questions (why this company, which wins to lead with, what to avoid); presents an outline for approval before drafting; and writes in the user's voice from the profile and samples. Motivation: a real tailoring test produced generic text that did not sound like the user and did not ask enough or keep the user in the loop. Complements 041 (instructions, search, and the tailor-for-application mechanics); 043 is the guided, in-the-loop experience on top.
-
-
-## 044 Accomplishment capture from rough notes
-Add an MCP `capture` prompt plus a `bulk_create_accomplishments` tool. The user pastes rough notes, a brag doc, or a week of Slack highlights; the assistant extracts STAR-shaped drafts, asks one or two follow-up questions where something is vague (especially "what was the measurable result?"), and the user approves the batch before it saves. Dedupe or update against existing accomplishments so it can be run weekly without creating duplicates. Optional later: a "last captured N weeks ago" nudge on the home page (a weekly habit is enough for now). Related to 040 (import of existing career data); this is the ongoing capture loop that keeps the vault current.
-
-
-## 045 Explore an MCP app that renders vault UI in the chat client
-Explore building an MCP app that renders pktx vault UI elements (resume preview, accomplishment list, and the guided first-run flow) directly inside the user's chat client (Claude, ChatGPT, etc.), so they can view and update career data without leaving the conversation. This is a next-chapter exploration, not a replacement for current priorities (022+040 guided first-run, 041 MCP workflows / tailoring loop, 023 trust basics, 043 guided tailoring, 044 accomplishment capture). Open question: rendering fidelity and interaction depth vary across MCP clients, so start with a prototype of the single most important flow (the guided first-run) before committing further.
-See issue #91.
-
-
-## 032 Spike: replace OAuth proxy with Clerk native CIMD - DROPPED
-
-Clerk shipped CIMD GA (2026-09-17). Spike whether we can delete the FastMCP `OAuthProxy` (`auth.build_mcp_auth`, `oauth_store.py`, `oauth_kv`, client secret env) and point RFC 9728 protected-resource metadata at Clerk as the authorization server, with a plain JWT verifier on `/mcp`. Throwaway spike branch; test Claude Desktop, Cursor, VS Code (and ChatGPT). Pass only if all hold: (1) `localhost` vs `127.0.0.1` redirect mismatch does not 400, (2) token `aud` bound to `<PKTX_PUBLIC_URL>/mcp` (RFC 8707), (3) revocation-aware validation, (4) consent page and hosted-client redirect allowlist acceptable, (5) Clerk AS metadata advertises `client_id_metadata_document_supported`. Output: written findings plus go/no-go in the research note. If go, add a follow-up item to remove the proxy; if no-go, record why and a re-check trigger.
-Notes: research/clerk-native-cimd.md
-
-**Dropped (2026-11-02):** Desk check against current Clerk docs fails criteria (1) and (2) on paper: redirect URIs must exactly match (no loopback relaxation documented) and no RFC 8707 `resource` / audience binding is documented. Payoff is deleting a few hundred working, tested lines; cost is losing loopback tolerance, audience binding and the themed consent page. Switching IdP (Auth0, Okta, WorkOS, Stytch, Descope, Keycloak) also rejected: migration cost (frontend SDK, REST auth, `user_id` = Clerk `sub`) outweighs it, and the proxy already keeps MCP auth IdP-agnostic. Re-check if Clerk documents RFC 8707 resource indicators and loopback redirect tolerance.
-
-
-## 042 Due-today view - DEFERRED
-A view of applications or follow-ups that are due today (or otherwise need attention now), so a job seeker can see what to act on without scanning the full list.
-
-**Deferred (2026-12-03):** Hold until beta shows demand for this view. Not part of the first-run, tailoring, or trust-basics work.
-
-
-## 024 Donations via simple payment link - DEFERRED
-Add a GitHub Sponsors or Buy Me a Coffee link in the app footer. Explicitly no billing system, subscriptions, or tiers — a payment link only. Revisit with real billing (Stripe) only if donations become meaningful revenue.
-
-**Deferred (2026-12-03):** No real users yet. Revisit once there is a public or beta user base; a donations link is not useful before then.
-
-
-## 012 Storybook and playwright for shared components and e2e UI tests - DEFERRED
-Set up Storybook targeting `frontend/src/components/`. Stories per primitive (`Breadcrumb`, `ConfirmDialog`, `EditableSection`, `LinkPickerModal`, `TagInput`, `LinksPanel`, etc.) with props matrix + a11y addon. Enables isolated visual review and future visual-regression testing (Chromatic). Defer until shared component set stabilizes. I want to set up a playwright test suite to validate the behavior of the running UI as well as validation of look and feel. It should not be part of the CI pipeline yet.
-
-**Deferred (2026-05-23):** Too early. The shared component set is still churning — 014 (compact lists) and 015 (reusable search component) will reshape the exact primitives Storybook would document, so stories + visual baselines would rot immediately. Playwright e2e has standalone value, but keeping it out of CI on a solo project means it won't run and will rot. Revisit after 013/014/015 settle the UI; then add a thin CI-gated Playwright smoke suite first, and Storybook only if a real shared-primitive library or collaborators emerge. Plan drafted at `specs/lite/012-storybook-playwright-plan.md` (on hold).
+The connect flow (030) is shipped, but MCP tools are almost all CRUD and the server has no `instructions`, so assistants have to invent the "tailor a resume / draft a cover letter / prep for an interview" loop. Implement in this order: (1) FastMCP `instructions=` describing those workflows, (2) expose `GET /api/search` as an MCP tool (today only per-resource `q` and `search_communications` exist; `list_resumes` has no `q`), (3) a first-class "tailor for this job": copy a source resume (not only the default), link it to the application, and optionally pull in linked or tagged STAR highlights — plus a matching button on the application page. Guided, in-the-loop tailoring in the user's voice is tracked in issue #89. No in-app LLM; assistants are the AI. MCP PDF export stays a follow-up from 036/037.

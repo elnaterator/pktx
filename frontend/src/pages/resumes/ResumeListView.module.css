@@ -5,3 +5,21 @@
   color: var(--accent-green-dim);
   white-space: nowrap;
 }
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+@media (max-width: 640px) {
+  /* Same as NewButton's noun: screen-reader only on phones. */
+  .wideOnly {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

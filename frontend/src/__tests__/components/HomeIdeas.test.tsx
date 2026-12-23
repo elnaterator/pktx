@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { act, fireEvent, screen } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import HomeView from '../../pages/home/index'
@@ -25,6 +25,8 @@ const originalMatchMedia = window.matchMedia
 describe('HomeView — idea carousel', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
+    vi.mocked(api.getMe).mockResolvedValue({ id: 'user_test', mcp_connected_at: null, setup_started_at: null, connections: [] })
     vi.mocked(api.listResumes).mockResolvedValue([])
     vi.mocked(api.listApplications).mockResolvedValue([])
     vi.mocked(api.listNotes).mockResolvedValue([])
@@ -40,8 +42,9 @@ describe('HomeView — idea carousel', () => {
 
   it('exposes one slide at a time, with previous, next, and dot controls', () => {
     renderHome()
-    expect(screen.getByRole('region', { name: 'Ideas' })).toHaveAttribute('aria-roledescription', 'carousel')
-    expect(screen.getAllByRole('group')).toHaveLength(1)
+    const ideas = screen.getByRole('region', { name: 'Ideas' })
+    expect(ideas).toHaveAttribute('aria-roledescription', 'carousel')
+    expect(within(ideas).getAllByRole('group')).toHaveLength(1)
     expect(screen.getByRole('group', { name: '1 of 6' })).toBeInTheDocument()
     expect(screen.getByText('Chat with your own career data')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Previous idea' })).toBeInTheDocument()

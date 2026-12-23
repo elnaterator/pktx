@@ -89,6 +89,12 @@ def _detect_actual_version(conn) -> int:
     Checked newest-to-oldest; returns the first version whose structural
     marker is present.
     """
+    if _column_exists(conn, "users", "setup_started_at"):
+        return 20
+    if _table_exists(conn, "mcp_connections"):
+        return 19
+    if _column_exists(conn, "users", "mcp_connected_at"):
+        return 18
     if _table_exists(conn, "oauth_kv"):
         return 13
     if (
@@ -1170,6 +1176,50 @@ def migrate_v16_to_v17(conn) -> None:
     conn.commit()
 
 
+def migrate_v17_to_v18(conn) -> None:
+    """Record the first successful MCP tool call on the user row.
+
+    Nullable. Old code never reads or writes the column, so a previous
+    release keeps running on this schema. ``upsert_user`` does not touch it.
+    """
+    conn.execute("ALTER TABLE users ADD COLUMN mcp_connected_at TIMESTAMP")
+    conn.execute("UPDATE schema_version SET version = %s", (18,))
+    conn.commit()
+
+
+def migrate_v18_to_v19(conn) -> None:
+    """One row per assistant app a user has used over MCP.
+
+    New table only, so a previous release keeps running on this schema. Keyed
+    by the client's display name: DCR clients re-register with a fresh
+    client_id, so the name is the stable identity a person recognises.
+    """
+    conn.execute(
+        """
+        CREATE TABLE mcp_connections (
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            client_name TEXT NOT NULL,
+            connected_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_used_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (user_id, client_name)
+        )
+        """
+    )
+    conn.execute("UPDATE schema_version SET version = %s", (19,))
+    conn.commit()
+
+
+def migrate_v19_to_v20(conn) -> None:
+    """When the user last restarted the home setup checklist.
+
+    Nullable; null means "never restarted", so every resume and item counts.
+    Old code never reads or writes it.
+    """
+    conn.execute("ALTER TABLE users ADD COLUMN setup_started_at TIMESTAMP")
+    conn.execute("UPDATE schema_version SET version = %s", (20,))
+    conn.commit()
+
+
 MIGRATIONS: list = [
     migrate_v0_to_v1,
     migrate_v1_to_v2,
@@ -1188,6 +1238,9 @@ MIGRATIONS: list = [
     migrate_v14_to_v15,
     migrate_v15_to_v16,
     migrate_v16_to_v17,
+    migrate_v17_to_v18,
+    migrate_v18_to_v19,
+    migrate_v19_to_v20,
 ]
 
 SCHEMA_VERSION: int = len(MIGRATIONS)

@@ -45,6 +45,23 @@ class TestGet:
 
 
 class TestCreate:
+    def test_first_create_is_the_default(
+        self, svc: ResumeService, db_conn: Any
+    ) -> None:
+        from pktx.database import upsert_user
+
+        upsert_user(db_conn, "user_fresh", "fresh@test.com", "Fresh")
+        first = svc.create_resume(
+            "Base", user_id="user_fresh", data={"basics": {"name": "Fresh"}}
+        )
+        assert first["is_default"] is True
+        assert svc.get_resume(user_id="user_fresh")["id"] == first["id"]
+        second = svc.create_resume("Other", user_id="user_fresh")
+        assert second["is_default"] is False
+        fresh = svc.get_resume(user_id="user_fresh")
+        assert fresh["id"] == first["id"]
+        assert fresh["id"] != svc.get_resume(user_id=U)["id"]
+
     def test_copies_default(self, svc_data: ResumeService) -> None:
         v = svc_data.create_resume("Copy", user_id=U)
         assert v["is_default"] is False
