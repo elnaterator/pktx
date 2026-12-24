@@ -499,6 +499,16 @@ class TestBodySizeLimit:
         assert resp.status_code == 413
         assert resp.json() == {"detail": "Request body too large"}
 
+    @pytest.mark.parametrize("path", ["/api/import?mode=merge", "/api/import/preview"])
+    def test_import_routes_accept_up_to_4_mib(
+        self, client: TestClient, path: str
+    ) -> None:
+        headers = {"content-type": "application/json"}
+        body = b'{"schema_version": 0}'.ljust(4 * 1_048_576)
+        assert client.post(path, content=body, headers=headers).status_code == 422
+        too_big = client.post(path, content=body + b" ", headers=headers)
+        assert too_big.status_code == 413
+
     def test_under_limit_passes_through(self, client: TestClient) -> None:
         resp = client.post("/t/ok/ac_small", content=b"x" * 1000)
         assert resp.status_code == 200

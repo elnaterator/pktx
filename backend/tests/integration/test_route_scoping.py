@@ -29,6 +29,9 @@ _EXEMPT: set[tuple[str, str]] = {
     ("POST", "/api/accomplishments"),
     ("POST", "/api/notes"),
     ("POST", "/api/contacts"),
+    # No id in the path; ids inside the file are covered by test_import_api.py.
+    ("POST", "/api/import"),
+    ("POST", "/api/import/preview"),
     # Static registry metadata, no user data.
     ("GET", "/api/resumes/schema"),
     # Catch-all: unknown /api paths always 404, never touch data.

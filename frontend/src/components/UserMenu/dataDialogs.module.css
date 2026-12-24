@@ -1,0 +1,157 @@
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 90%;
+  max-width: 600px;
+  max-height: 90vh;
+  overflow-y: auto;
+  padding: var(--space-9);
+}
+
+.heading {
+  margin: 0;
+  font-size: var(--font-size-7);
+  font-weight: var(--font-weight-bold);
+  color: var(--text-primary);
+}
+
+.text,
+.notes {
+  margin: 0;
+  font-size: var(--font-size-4);
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.notes {
+  padding-left: var(--space-7);
+}
+
+.summary {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-4);
+  color: var(--text-primary);
+}
+
+.summary caption {
+  padding-bottom: var(--space-3);
+  text-align: left;
+  font-weight: var(--font-weight-semibold);
+}
+
+.summary th,
+.summary td {
+  padding: var(--space-2) var(--space-3);
+  text-align: right;
+  font-weight: var(--font-weight-regular);
+  font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--border-primary);
+}
+
+.summary thead th {
+  color: var(--text-secondary);
+}
+
+.summary tbody th {
+  padding-left: 0;
+  text-align: left;
+}
+
+.summary .zero {
+  color: var(--text-muted);
+}
+
+.file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.fileName {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--font-size-4);
+  color: var(--text-secondary);
+}
+
+.modes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.modes legend {
+  padding: 0 0 var(--space-3);
+  font-size: var(--font-size-4);
+  font-weight: var(--font-weight-semibold);
+  color: var(--text-primary);
+}
+
+.mode {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+  font-size: var(--font-size-4);
+  cursor: pointer;
+}
+
+.mode input {
+  accent-color: var(--accent-green);
+}
+
+.modeName {
+  color: var(--text-primary);
+}
+
+.modeText {
+  grid-column: 2;
+  line-height: var(--leading-normal);
+  color: var(--text-secondary);
+}
+
+.warning,
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+  margin: 0;
+  font-size: var(--font-size-4);
+  line-height: var(--leading-normal);
+}
+
+.warning {
+  padding: var(--space-5);
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
+}
+
+.error {
+  color: var(--status-error);
+}
+
+.warning p,
+.error p {
+  margin: 0;
+}
+
+/* Stays in reach while a tall dialog scrolls. */
+.actions {
+  position: sticky;
+  bottom: calc(-1 * var(--space-9));
+  margin-bottom: calc(-1 * var(--space-9));
+  padding: var(--space-4) 0 var(--space-9);
+  background: var(--bg-raised);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-4);
+}
