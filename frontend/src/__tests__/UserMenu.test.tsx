@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import UserMenu from '../components/UserMenu'
 import { ToastProvider } from '../components/toast'
+import { EXPORT_RESOURCES, type ExportResource } from '../types'
 
 vi.mock('@clerk/clerk-react', () => {
   const UserButton = Object.assign(
@@ -31,6 +32,8 @@ vi.mock('@clerk/clerk-react', () => {
 vi.mock('../services/api', () => ({
   fetchDataExport: vi.fn(),
   saveBlob: vi.fn(),
+  previewImport: vi.fn(),
+  importData: vi.fn(),
 }))
 
 const { useAuth } = await import('@clerk/clerk-react')
@@ -83,35 +86,72 @@ describe('UserMenu', () => {
   })
 })
 
+const exportFile = (counts: Partial<Record<ExportResource, number>>) =>
+  JSON.stringify({
+    schema_version: 20,
+    exported_at: '2026-07-31T12:00:00Z',
+    ...Object.fromEntries(EXPORT_RESOURCES.map((r) => [r, Array(counts[r] ?? 0).fill({})])),
+  })
+
+/** jsdom's Blob has no text(). */
+const blobOf = (text: string) =>
+  Object.assign(new Blob([text], { type: 'application/json' }), { text: async () => text })
+
 describe('UserMenu data export', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     signedIn()
   })
 
-  it('downloads the export and confirms with a toast', async () => {
-    const blob = new Blob(['{}'], { type: 'application/json' })
-    vi.mocked(fetchDataExport).mockResolvedValue({
-      blob,
-      filename: 'pktx-export-2026-07-31.json',
-    })
-
+  const open = async () => {
     renderMenu()
     await userEvent.click(screen.getByRole('button', { name: 'Export my data' }))
+    return screen.findByRole('dialog', { name: 'Export my data' })
+  }
 
-    await waitFor(() => {
-      expect(saveBlob).toHaveBeenCalledWith(blob, 'pktx-export-2026-07-31.json')
-    })
+  it('shows what is in the export, then saves that same file', async () => {
+    const blob = blobOf(exportFile({ resumes: 2, notes: 5 }))
+    vi.mocked(fetchDataExport).mockResolvedValue({ blob, filename: 'pktx-export.json' })
+
+    await open()
+
+    expect(await screen.findByRole('row', { name: 'Notes 5' })).toBeInTheDocument()
+    expect(screen.getByRole('row', { name: 'Resumes 2' })).toBeInTheDocument()
+    expect(saveBlob).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Download export' }))
+
+    expect(saveBlob).toHaveBeenCalledWith(blob, 'pktx-export.json')
+    expect(fetchDataExport).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('Export downloaded')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('surfaces an error toast and saves nothing when the export fails', async () => {
-    vi.mocked(fetchDataExport).mockRejectedValue(new Error('Export failed (HTTP 500)'))
+  it('stays open and can retry when the export fails', async () => {
+    vi.mocked(fetchDataExport).mockRejectedValueOnce(new Error('Export failed (HTTP 500)'))
 
-    renderMenu()
-    await userEvent.click(screen.getByRole('button', { name: 'Export my data' }))
+    await open()
 
     expect(await screen.findByText('Export failed (HTTP 500)')).toBeInTheDocument()
-    expect(saveBlob).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Download export' })).toBeDisabled()
+
+    vi.mocked(fetchDataExport).mockResolvedValue({
+      blob: blobOf(exportFile({ notes: 1 })),
+      filename: 'x.json',
+    })
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('row', { name: 'Notes 1' })).toBeInTheDocument()
+  })
+
+  it('has nothing to download for an empty account', async () => {
+    vi.mocked(fetchDataExport).mockResolvedValue({
+      blob: blobOf(exportFile({})),
+      filename: 'x.json',
+    })
+
+    await open()
+
+    expect(await screen.findByText('There is nothing to export yet.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Download export' })).toBeDisabled()
   })
 })
