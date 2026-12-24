@@ -270,7 +270,14 @@ Neon's, not this repo's. Nothing in Terraform.
 - Neon console → project → **Settings → Storage → History retention** = PITR window (free plan max 24 h).
 - Restore in Neon console: branch → *Restore*, pick timestamp.
 
-Users export own data anytime: account menu → **Export my data** (`GET /api/export`, full JSON).
+Users back up and restore own data anytime, from account menu:
+
+- **Export my data** → dialog shows counts, then downloads full JSON (`GET /api/export`).
+- **Import my data** → pick that file, see comparison (`POST /api/import/preview`, no writes), then `POST /api/import?mode=`:
+  - `merge`: adds new, skips identical, adds second copy when same entry differs. Never changes existing rows.
+  - `overwrite`: deletes all career data of user, then loads file. Account + MCP connections stay.
+- One transaction: rejected file changes nothing. Max 4 MiB (Lambda caps request at 6 MB).
+- Accepts export `schema_version` from `MIN_IMPORT_SCHEMA_VERSION` to current (`migrations.py`). Migration changes export shape → raise minimum, or convert old files.
 
 ---
 

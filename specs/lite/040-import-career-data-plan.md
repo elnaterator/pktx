@@ -3,89 +3,165 @@ roadmap_id: 040
 issue: n/a
 ---
 
-# Plan: 040 Import career data: pktx export restore
+# Plan: 040 Export and import my data: guided dialogs
 
 ## Overview
 
-Optional later item. Not onboarding. Not a dependency of 022. Kept PLANNED, not DEFERRED. Plan exists and the work is still wanted. DEFERRED on this roadmap means hold until a dated trigger (012, 024, 042).
+Account menu gets two entries: "Export my data", "Import my data". Each opens dialog that explains what happens before anything happens.
 
-JSON Resume upload moved to 022. Checklist secondary path uses existing `POST /api/resumes`. Do not build that UI here.
+Today: "Export my data" downloads one JSON at once, no explanation. Nothing reads file back.
 
-This item restores a previous `GET /api/export` file. Export already downloads one JSON (`exported_at`, `schema_version`, `user_id`, resumes, applications, accomplishments, notes, contacts, communications, links). Nothing reads that file back.
+- Export dialog: what file holds, what it is for, then download.
+- Import dialog: pick export file, see what is inside, choose **Merge with my data** or **Overwrite my data**, import.
+- `POST /api/import?mode=merge|overwrite` restores a `GET /api/export` file. Current user, one transaction.
+- Merge: add new, skip identical, keep both when same entry differs. Choosing which version to keep, entry by entry = 046, builds on same matching.
 
-`POST /api/import` writes those collections, new ids, current user, one transaction. Account menu only.
-
-PDF, LinkedIn, free-text parsing out. No own GitHub issue.
+JSON Resume import already shipped (022, `ImportResumeDialog` on Resumes page). Separate feature, stays there. First-resume-becomes-default rule also shipped (`ResumeService.create_resume`).
 
 ## Acceptance criteria
 
-- [ ] `POST /api/import` accepts a file from `GET /api/export` at current `SCHEMA_VERSION`. Returns counts + `default_resume_id`.
-- [ ] Imported rows owned by caller. `user_id` inside file ignored. Old ids never written. Links remap only when both ends created by this request. Any other link dropped. Communication whose contact was not in file fails whole request.
-- [ ] Second user's rows unchanged after call, including when file stuffed with that user's ids + `user_id`.
-- [ ] `schema_version` ≠ running `SCHEMA_VERSION` → 422, names both versions. Nothing written.
-- [ ] One bad record rolls whole import back.
-- [ ] Import does not replace an existing default resume. A file resume marked default becomes default only when the user has none. 022 owns "first `create_resume` is default". If that is not on main when this is built, add the same rule here. Do not invent a second rule.
-- [ ] Account menu "Import my data" sits with "Export my data". File must be a pktx export. A JSON Resume file does not create a resume here. Message points at the setup checklist. Account already has any resource → `ConfirmDialog` says this adds copies + running again duplicates. Confirm imports. Cancel writes nothing.
-- [ ] Body over 8 MiB on `POST /api/import` → 413. Other routes stay 1 MiB.
-- [ ] Route registered in `tests/integration/test_route_scoping.py`. `make check` green.
-- [ ] Home checklist and the resume page do not gain an export-restore control from this item.
+Export dialog
+
+- [x] Menu "Export my data" opens dialog. No file saved until user clicks "Download export".
+- [x] Summary: count per resource that will be in file. Counts come from the export itself, so they always match the download. Loading + error states; empty account says there is nothing to export yet, download disabled.
+- [x] Dialog says: one JSON file; holds resumes, applications, accomplishments, notes, contacts, communications, links; use as backup or to move to another pktx account; file is private + unencrypted, store it safely; for a formatted resume use PDF download on resume page.
+- [x] Success → toast, dialog closes. Failure → error inside dialog, stays open, can retry.
+
+Import dialog
+
+- [x] Menu "Import my data" opens dialog. File input only. Says which file is expected ("pktx export, from Export my data").
+- [x] After pick: summary shows export date + count per resource in file.
+- [x] File then sent to `POST /api/import/preview`. Writes nothing. Summary gains merge outcome per resource: new / already here / different. Import disabled until preview loads. Preview fails → inline error + retry.
+- [x] Not a pktx export, bad JSON, over size limit, or zero records → inline message, import button disabled. JSON Resume file → message points at Resumes page import.
+- [x] Radio choice, each with one-line explanation:
+  - **Merge with my data** (preselected): keeps everything you have. Adds new items, skips identical ones. Same entry but different content → file version added as second copy, yours untouched. Default resume unchanged.
+  - **Overwrite my data**: deletes all current resumes, applications, accomplishments, notes, contacts, communications, links, then loads file. Cannot be undone.
+- [x] Merge selected + any "different" → dialog says how many second copies will be added. Everything identical, links included → says everything is already here, merge disabled. Overwrite still available.
+- [x] Overwrite selected → summary also shows count per resource that will be deleted, + warning + "Download a backup first" button (same export call). Import button turns danger, "Overwrite my data". Click → `ConfirmDialog` with both totals before request. Cancel → back to import dialog, file + choice kept, nothing written.
+- [x] Dialog says added items get import date as created/edited date.
+- [x] Success → toast with added + skipped counts from server response, dialog closes, all lists refresh. Server rejects file → message inline, says nothing was changed. Connection lost → says import may have finished, check first.
+
+API
+
+- [x] `mode` required, `merge` or `overwrite`, else 422. Returns `{mode, added, skipped, deleted, default_resume_id}`, first three = `{<resource>: n}`.
+- [x] `POST /api/import/preview` returns `{current: {<resource>: n}, merge: {<resource>: {new, identical, different}}}`. Same validation of shape, version, non-empty. No writes.
+- [x] Merge never updates or deletes an existing row.
+- [x] Merge same file twice → second run adds nothing, including after a run that added second copies.
+- [x] Merge links: end that was skipped → points at existing item. Link already there → skipped.
+- [x] New rows owned by caller. File `user_id` never decides owner. File ids never written, only used to match + remap. Link with an end missing from file → dropped. Communication whose contact is missing → whole request fails.
+- [x] Any bad record → 422 naming resource + position. Full rollback, both modes. Overwrite with bad file leaves old data intact.
+- [x] Overwrite deletes caller's rows only. Keeps account, MCP connections, setup progress.
+- [x] Other user's rows unchanged in both modes, including file stuffed with their ids + `user_id`.
+- [x] Default resume: merge → existing default stays; none → file's default wins. Overwrite → file's default wins. File marks none → first resume.
+- [x] `schema_version` outside `MIN_IMPORT_SCHEMA_VERSION..SCHEMA_VERSION` → 422, message names versions. Nothing written.
+- [x] Zero records → 422, both modes. Empty file never wipes account.
+- [x] Body over 4 MiB on either import route → 413. Other routes stay 1 MiB.
+- [x] Both routes in `tests/integration/test_route_scoping.py`. `make check` green.
 
 ## Open questions
 
-- [ ] Restore vs replace — _proposed: additive. New ids, nothing deleted, re-import duplicates. `ConfirmDialog` when account non-empty. Replace would make a bad file destructive. Dedupe = 044._
+- [x] Older export files — _proposed: accept range, not exact match. `SCHEMA_VERSION` = migration count, so exact match kills every backup on next migration, even unrelated ones. `MIN_IMPORT_SCHEMA_VERSION` = version at build time; raise only when export shape breaks._
+- [x] Overwrite guard — _proposed: warning + backup button + `ConfirmDialog`. No type-to-confirm._
 
 ## Design
 
-One format. One entry point. Account menu.
+### UI
 
-pktx export: `schema_version` present + `resumes` is array. Anything else, including a JSON Resume object, is rejected with a message. No resume created.
-
-`POST /api/import` → `import_service.import_export(user_id, payload)`.
+`UserMenu` holds `dialog: 'export' | 'import' | null`. Renders dialog beside `<UserButton>`, not inside, so Clerk popover close does not unmount it.
 
 ```
-import_export
-  reject wrong schema_version or shape (ValueError → 422)
+┌ Import my data ─────────────────────────────┐
+│ Restore a file made with Export my data.    │
+│ [Choose file]  pktx-export-2026-12-22.json  │
+│ Exported Dec 22, 2026                       │
+│              In file  New  Here  Different  │
+│ Resumes            3    1     1          1  │
+│ Applications      12    4     8          0  │
+│ …                                           │
+│                                             │
+│ (•) Merge with my data                      │
+│     Adds what is new, skips what you have.  │
+│     1 item differs: you will get both.      │
+│ ( ) Overwrite my data                       │
+│     Deletes everything you have now, then   │
+│     loads this file. Cannot be undone.      │
+│                      [Cancel]  [Import]     │
+└─────────────────────────────────────────────┘
+```
+
+- Primitives: `Modal`, `Button`, `FormField`, `ConfirmDialog`. Radios = native inputs in `fieldset` + `legend`.
+- `ConfirmDialog` replaces import dialog on screen while open, no stacked modals. State lives in parent component so Cancel restores it.
+- Busy → buttons disabled, Escape/overlay close blocked (same as `ImportResumeDialog`).
+- Client parse = file check + counts only. Matching lives on server only. Import recomputes it, so toast shows actual result even if data changed since preview.
+- `DataSummary` comp: count per resource, shared by both dialogs. Fed by one `summarizeExport(json)` fn. Input = picked file, or `GET /api/export` response.
+- Export dialog fetches export on open, counts it, "Download export" saves that same blob. Overwrite's "will be deleted" counts = `current` from preview. Backup button = same export call.
+- After import `queryClient.invalidateQueries()`, all keys. On overwrite, old ids are gone → navigate to `/` first, so page showing deleted row does not refetch it.
+
+### API
+
+`POST /api/import?mode=…` → `ImportService.import_user_data(payload, mode=…, user_id=…)`. Mirrors `ExportService`, composed from same services.
+
+```
+import_user_data
+  validate shape, version, non-empty            (ValueError → 422, before any write)
+  lock user row                                 (imports run one by one; opens request txn)
   conn.transaction():
-    resumes        create_resume(label, data, tags) → remap id
-                   honor is_default only when the user has no default yet
-    applications   create_application(allowlisted fields)
-    accomplishments
-    notes
-    contacts
-    communications add_for_contact(new contact id); missing contact → ValueError
-    links          link(new id, new id); either end missing from the remap → drop
-  return counts + default_resume_id
+    overwrite → delete_user_resources(conn, user_id)
+    current = export of account now             (empty after overwrite)
+    plan    = plan_import(file, current)
+    resumes, applications, accomplishments, notes, contacts
+                    identical → ids[type, file id] = existing id
+                    else      → service create(allowlisted), ids = new id
+    communications  same, under mapped contact
+    links           link(mapped, mapped); missing end → drop
+    current has no default and file has one → update_resume(is_default=True)
 ```
 
-Allowlist per resource = fields that service's create already accepts. Drop `id`, `user_id`, `created_at`, `updated_at`, nested `links` from export objects before create. Every write through existing service → validation + ownership stay one place. `user_id` arg always caller.
+- Matching = pure `import_matching.py`, used by preview + import. One-to-one: an existing item pairs with at most one file item. Two passes per resource:
+  1. **Identical:** all allowlisted fields equal after normalizing (null = empty = missing, trimmed text, tags as set). Resume `data` compared without entry `id`s. Default flag not compared.
+  2. **Different:** leftover items that are same entry. File `user_id` = caller and same `id` + `created_at`; else key below, case + whitespace ignored. Empty key never matches.
 
-Default flag: existing default stays. File `is_default` applies only when the user has no default. Partial unique index stays guard. Share `create_resume` with 022. Do not special-case import into a different default rule.
+  | Resource | Key |
+  |---|---|
+  | resume | label |
+  | application | url, else company + position |
+  | accomplishment | title + date, else title (no date) |
+  | note | title |
+  | contact | email, else name + company, else name (no company) |
+  | communication | contact + date + type + subject, else without subject |
 
-Body size: `LimitRequestBody` global at `MAX_REQUEST_BODY_BYTES` (1 MiB). Special-case `POST /api/import` to 8 MiB so a real export of long notes can round-trip. Do not raise the global cap.
-
-UI: file input on `UserMenu` only. No paste box. No resume-page control. No home-checklist control.
+  Rest = new. Pass 2 affects counts only in 040: different and new both get created. 046 needs pairs.
+- "Different" contact becomes second contact, with its file communications. Existing contact untouched.
+- Allowlist per resource = fields its create already accepts. `id`, `user_id`, timestamps, nested `links` dropped. Validation stays in existing services.
+- `delete_user_resources` = new `database.py` fn. Links first, then five tables, each `WHERE user_id = %s`. Communications cascade from contact. Returns counts.
+- Lock before `transaction()`: on idle conn it would commit on exit instead of joining request txn (see comment in `create_resume`).
+- Both sides matched in id order, records created in id order → equal twins with different links pair the same way each time.
+- Size: Lambda caps request at 6 MB, and body is JSON-escaped inside event → 4 MiB leaves room. Path override in `BodySizeLimitMiddleware`; global cap unchanged. FE checks same limit before upload.
 
 **Touches**
 
-- `backend/src/pktx/import_service.py` (new)
-- `backend/src/pktx/resume_service.py` (mod) — only if 022 has not already made the first version the default
-- `backend/src/pktx/api/routes.py` (mod) — `POST /api/import`
-- `backend/src/pktx/server.py` (mod) — 8 MiB on that path only
-- `backend/tests/unit/test_import_service.py` (new)
-- `backend/tests/contract/test_import_api.py` (new)
-- `backend/tests/integration/test_route_scoping.py` (mod) — `POST /api/import` in `_EXEMPT` (creates caller-owned rows; no id in path) + hostile-file contract test
-- `frontend/src/services/api/export.ts` (mod) — `importExport`
-- `frontend/src/services/api/index.ts` (mod)
+- `backend/src/pktx/import_service.py`, `import_matching.py` (new)
+- `backend/src/pktx/database.py` (mod) — `delete_user_resources`
+- `backend/src/pktx/migrations.py` (mod) — `MIN_IMPORT_SCHEMA_VERSION`
+- `backend/src/pktx/config.py`, `server.py` (mod) — import body limit
+- `backend/src/pktx/api/routes.py` (mod)
+- `backend/tests/unit/test_import_matching.py`, `backend/tests/contract/test_import_api.py` (new)
+- `backend/tests/integration/test_route_scoping.py`, `test_request_connection.py` (mod)
 - `frontend/src/components/UserMenu/index.tsx` (mod)
-- `frontend/src/__tests__/UserMenu.test.tsx` (mod)
+- `frontend/src/components/UserMenu/ExportDataDialog.tsx`, `ImportDataDialog.tsx`, `DataSummary.tsx`, `dataDialogs.module.css` (new)
+- `frontend/src/services/api/import.ts`, `hooks/queries/{export,import}.ts`, `utils/dataExport.ts`, `types/dataExport.ts` (new)
+- `frontend/src/__tests__/UserMenu.test.tsx` (mod), `components/ImportDataDialog.test.tsx` (new)
+- `docs/deployment.md` (mod) — Backups section: export dialog + import
 
 ## Steps
 
-- [ ] T01 Default rule. If `create_resume` does not yet promote when the user has no default, add it (same as 022 T01) and unit-test first vs second create. Import test: existing default stays; file `is_default` wins only when there is none.
-- [ ] T02 `import_service.import_export`: version check, allowlists, remap, dropped dangling links, missing contact aborts, rollback, foreign ids never update existing rows. Service tests on a test database. A JSON Resume object is rejected before any write.
-- [ ] T03 `POST /api/import`: 201 body, 422, 413 at 8 MiB, scoping registration, contract test that a file carrying another user's `user_id` + ids leaves that user unchanged and attributes new rows to the caller.
-- [ ] T04 Account menu "Import my data" + `importExport` client. Vitest: export success, JSON Resume file shows the checklist message and does not call create, confirm-then-import, cancel. Not mounted on the home checklist or the resume page.
-- [ ] T05 `make check` green.
+- [x] T01 `import_matching`: normalize, identical pass, same-entry pass, one-to-one pairing. Unit tests per resource, incl. duplicates on either side + empty keys.
+- [x] T02 `ImportService` merge mode: validation, allowlists, remap, default rule, rollback. Test: export → merge into second user → export matches, ignoring ids + timestamps. Merge again → nothing added.
+- [x] T03 Overwrite mode: `delete_user_resources`, bad file leaves old data intact, other user untouched, account + MCP connections kept.
+- [x] T04 `POST /api/import/preview` + `POST /api/import`: `mode`, 422s, 4 MiB limit, scoping test + hostile file test for both routes, both modes.
+- [x] T05 `summarizeExport` + `DataSummary`, `ExportDataDialog` + menu wiring. Update existing `UserMenu` export tests (now two clicks).
+- [x] T06 `ImportDataDialog`: file errors, preview, choice, backup button, confirm, refresh.
+- [x] T07 Docs. `make check` green.
 
 ## Testing
 
@@ -95,15 +171,21 @@ cd frontend && make test
 make check
 ```
 
-Manual: export an account, wipe the browser onto a second Clerk user, Import my data, counts match, links still resolve. Import the same file again → duplicates, original default resume stays default. Drop a JSON Resume file on Import my data → nothing created, message points at the setup checklist.
+Manual (`make run-local`):
+
+1. Export → dialog → download.
+2. Import same file, Merge → all "already here", import disabled. Edit one note, delete another, pick file again → 1 different, 1 new. Merge → both added, edited note kept.
+3. Import same file, Overwrite → confirm → counts match file, links resolve.
+4. Overwrite, cancel at confirm → nothing changed.
+5. JSON Resume file → rejected, points at Resumes page.
+6. Phone width + keyboard only: both dialogs usable.
 
 ## Out of scope
 
-- Home checklist, connect step, sample prompts, JSON Resume upload or paste, connected stamp, Playwright smoke (022).
-- Resume-page JSON editor. Already exists on a version (`ResumeJsonView`).
-- PDF, LinkedIn, unstructured resume text.
-- Merge into existing rows, or delete the account before import.
-- Migrate an export whose `schema_version` is older or newer than this build.
-- MCP import tool.
-- 044 capture / dedupe of accomplishments.
-- Raise the 1 MiB cap on any route other than `POST /api/import`.
+- Review screen: keep mine / use file / keep both per entry → 046.
+- Dedupe of items already in account (accomplishments: #90). Fuzzy text matching.
+- Partial export/import (pick resource types). Undo after overwrite.
+- Keep original created/edited dates.
+- JSON Resume, PDF, LinkedIn, free-text import on this dialog.
+- MCP import/overwrite tool.
+- Files over 4 MiB.
