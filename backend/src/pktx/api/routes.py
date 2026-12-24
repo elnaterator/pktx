@@ -15,6 +15,7 @@ from pktx.communication_service import ContactCommunicationService
 from pktx.config import resolve_app_version, resolve_git_sha
 from pktx.contact_service import ContactService
 from pktx.export_service import ExportService
+from pktx.import_service import ImportMode, ImportService
 from pktx.link_service import RESOURCE_TYPES, LinkService
 from pktx.note_service import NoteService
 from pktx.pdf_service import (
@@ -875,6 +876,37 @@ def create_router(
             content=jsonable_encoder(data),
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
+
+    # ------------------------------------------------------------------
+    # Data import (a file from GET /api/export)
+    # ------------------------------------------------------------------
+
+    _import_service = ImportService(service._conn)
+
+    @api.post("/api/import/preview")
+    def preview_import(
+        body: dict[str, Any],
+        current_user: UserContext = Depends(_user_dep),
+    ) -> dict[str, Any]:
+        """What importing this export file would do. Writes nothing."""
+        try:
+            return _import_service.preview(body, user_id=current_user.id)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
+
+    @api.post("/api/import")
+    def import_my_data(
+        body: dict[str, Any],
+        mode: ImportMode = Query(),
+        current_user: UserContext = Depends(_user_dep),
+    ) -> dict[str, Any]:
+        """Merge an export file into the caller's data, or overwrite it."""
+        try:
+            return _import_service.import_user_data(
+                body, mode=mode, user_id=current_user.id
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e))
 
     # ==========================================================
     # Unknown /api paths → JSON 404 (MUST be registered last on ``api``)

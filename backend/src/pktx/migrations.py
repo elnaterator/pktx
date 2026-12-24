@@ -1245,6 +1245,11 @@ MIGRATIONS: list = [
 
 SCHEMA_VERSION: int = len(MIGRATIONS)
 
+# Oldest export file ``POST /api/import`` accepts. Raise it only when a
+# migration changes the shape of ``GET /api/export``; a bump makes every older
+# backup unusable.
+MIN_IMPORT_SCHEMA_VERSION = 20
+
 
 def apply_migrations(conn) -> None:
     """Apply pending migrations to bring the database to the current schema version."""

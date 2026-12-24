@@ -204,6 +204,38 @@ def reset_setup(conn: DBConnection, user_id: str) -> None:
     )
 
 
+def lock_user(conn: DBConnection, user_id: str) -> None:
+    """Hold the user's row until the transaction ends, so imports run one by one."""
+    conn.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", (user_id,))
+
+
+def delete_user_resources(conn: DBConnection, user_id: str) -> dict[str, int]:
+    """Delete all career data a user owns; returns the deleted count per resource.
+
+    The account itself, its MCP connections and its setup state stay.
+    """
+    row = conn.execute(
+        "SELECT COUNT(*) AS n FROM communication c "
+        "JOIN contact ct ON c.contact_ref_id = ct.id WHERE ct.user_id = %s",
+        (user_id,),
+    ).fetchone()
+    # Communications go with their contact (ON DELETE CASCADE).
+    deleted = {"communications": row["n"]}
+    for key, table in (
+        ("links", "resource_link"),
+        ("resumes", "resume_version"),
+        ("applications", "application"),
+        ("accomplishments", "accomplishment"),
+        ("notes", "note"),
+        ("contacts", "contact"),
+    ):
+        deleted[key] = conn.execute(
+            f"DELETE FROM {table} WHERE user_id = %s",  # noqa: S608 — table from the fixed tuple above
+            (user_id,),
+        ).rowcount
+    return deleted
+
+
 def delete_user(conn: DBConnection, user_id: str) -> None:
     """Hard-delete a user and all their owned data (cascade via FK)."""
     conn.execute("DELETE FROM users WHERE id = %s", (user_id,))

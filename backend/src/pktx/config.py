@@ -245,6 +245,10 @@ def resolve_pool_min() -> int:
 
 
 MAX_REQUEST_BODY_BYTES = 1_048_576  # 1 MB
+# A whole-account export. Lambda caps a request at 6 MB and the body is
+# JSON-escaped inside that event, so 4 MiB leaves room for the escaping.
+# Mirrored by MAX_IMPORT_BYTES in frontend/src/utils/dataExport.ts.
+MAX_IMPORT_BODY_BYTES = 4 * 1_048_576
 
 
 def resolve_pool_max() -> int:

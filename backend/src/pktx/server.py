@@ -5,7 +5,13 @@ import html
 import json
 import logging
 import os
-from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Mapping,
+    MutableMapping,
+)
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, TypeVar
@@ -39,6 +45,7 @@ from pktx.auth import (
 )
 from pktx.communication_service import ContactCommunicationService
 from pktx.config import (
+    MAX_IMPORT_BODY_BYTES,
     MAX_REQUEST_BODY_BYTES,
     configure_logging,
     resolve_app_version,
@@ -382,6 +389,8 @@ class _BodyTooLarge(StarletteHTTPException):
 class BodySizeLimitMiddleware:
     """Reject request bodies over ``max_bytes`` with 413.
 
+    ``path_limits`` overrides the cap for exact paths.
+
     A declared ``Content-Length`` over the limit is rejected before the app
     runs. Bodies without one (chunked) are counted as they are received; the
     read that crosses the limit raises, and the 413 is sent if no response has
@@ -389,15 +398,22 @@ class BodySizeLimitMiddleware:
     parsing re-raises it untouched instead of turning it into a 400.
     """
 
-    def __init__(self, app: ASGIApp, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> None:
+    def __init__(
+        self,
+        app: ASGIApp,
+        max_bytes: int = MAX_REQUEST_BODY_BYTES,
+        path_limits: Mapping[str, int] | None = None,
+    ) -> None:
         self.app = app
         self.max_bytes = max_bytes
+        self.path_limits = path_limits or {}
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
+        max_bytes = self.path_limits.get(scope.get("path", ""), self.max_bytes)
         for name, value in scope.get("headers", []):
             if name == b"content-length":
                 try:
@@ -405,7 +421,7 @@ class BodySizeLimitMiddleware:
                 except ValueError:
                     await _send_json(send, 400, {"detail": "Invalid Content-Length"})
                     return
-                if declared > self.max_bytes:
+                if declared > max_bytes:
                     await _send_json(send, 413, {"detail": "Request body too large"})
                     return
 
@@ -417,7 +433,7 @@ class BodySizeLimitMiddleware:
             message = await receive()
             if message["type"] == "http.request":
                 received += len(message.get("body", b""))
-                if received > self.max_bytes:
+                if received > max_bytes:
                     raise _BodyTooLarge()
             return message
 
@@ -591,7 +607,13 @@ def create_app(
         for mw in reversed(mcp.auth.get_middleware()):
             app.add_middleware(mw.cls, *mw.args, **mw.kwargs)
 
-    app.add_middleware(BodySizeLimitMiddleware)
+    app.add_middleware(
+        BodySizeLimitMiddleware,
+        path_limits={
+            "/api/import": MAX_IMPORT_BODY_BYTES,
+            "/api/import/preview": MAX_IMPORT_BODY_BYTES,
+        },
+    )
 
     cors_origins = resolve_cors_origins()
     if cors_origins:
